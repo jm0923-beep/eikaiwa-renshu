@@ -95,7 +95,12 @@ const A = {
   },
   release() { if (this.stream) { this.stream.getTracks().forEach((t) => t.stop()); this.stream = null; } },
 };
-document.addEventListener('visibilitychange', () => { if (document.hidden && !A.rec) A.release(); });
+// 画面が隠れて1分たったらマイクを手放す（すぐ手放すと、ほかの窓から戻って押したとき出だしが録れない）
+let releaseTimer = 0;
+document.addEventListener('visibilitychange', () => {
+  clearTimeout(releaseTimer);
+  if (document.hidden) releaseTimer = setTimeout(() => { if (!A.rec) A.release(); }, 60000);
+});
 document.addEventListener('pointerdown', () => A.unlock(), { capture: true });
 
 // ───────── Azure：声と発音の評価 ─────────
@@ -194,16 +199,32 @@ function mergeAssess(segs, ref) {
       });
     }
   }
+  // 続けて聞き取る形では、言わなかった単語が返ってこないことがある。お手本と突き合わせて「言えていない」を足す
+  const all = fillOmissions(ref, words);
+  words.length = 0; words.push(...all);
   const refN = tokens(ref).length;
-  const said = words.filter((w) => w.err !== 'Insertion');
-  const omitted = said.filter((w) => w.err === 'Omission').length;
-  const completeness = refN ? Math.round(100 * Math.max(0, refN - omitted - Math.max(0, refN - said.length)) / refN) : 0;
+  const okN = words.filter((w) => w.err !== 'Insertion' && w.err !== 'Omission').length;
+  const completeness = refN ? Math.round(100 * Math.min(refN, okN) / refN) : 0;
   const acc = sc.n ? sc.acc / sc.n : 0, flu = sc.n ? sc.flu / sc.n : 0;
   const pron = Math.round(segs.length ? acc * 0.6 + flu * 0.2 + completeness * 0.2 : 0);
   return {
     words, heard: heard.join(' ').trim(), acc: Math.round(acc), flu: Math.round(flu), completeness,
     pros: sc.prosN ? Math.round(sc.pros / sc.prosN) : null, pron, empty: !segs.length,
   };
+}
+// お手本の単語の順に、聞こえた単語を当てはめる（見つからない単語は Omission）。画面の色づけ（alignWords）と同じ当てはめ方
+function fillOmissions(en, words) {
+  const ref = tokens(en), ws = words.filter((w) => w.err !== 'Insertion');
+  const out = [], used = new Set(); let k = 0;
+  for (const t of ref) {
+    let m = null;
+    for (let s = k; s < Math.min(ws.length, k + 3); s++) if (norm(ws[s].w) === norm(t)) { m = ws[s]; k = s + 1; break; }
+    if (!m && ws[k] && !ref.some((x) => norm(x) === norm(ws[k].w))) { m = ws[k]; k++; }
+    if (m) { used.add(m); out.push(m); } else out.push({ w: t.replace(/[^A-Za-z0-9']/g, ''), acc: 0, err: 'Omission', ph: [] });
+  }
+  // 当てはまらなかった聞こえた単語は「余分」として残す（点には入れない）
+  for (const w of words) if (!used.has(w) && w.err !== 'Omission') out.push(Object.assign({}, w, { err: 'Insertion' }));
+  return out;
 }
 const tokens = (t) => String(t).split(/\s+/).filter((w) => /[A-Za-z0-9]/.test(w));
 const norm = (w) => String(w).toLowerCase().replace(/[^a-z0-9']/g, '');
@@ -219,46 +240,81 @@ function judge(r) {
 
 // ───────── Gemini：英文づくりと先生の説明 ─────────
 let modelPromise = null;
-async function geminiModel() {
-  if (S.settings.geminiModel) return S.settings.geminiModel;
+const geminiRest = {};   // 型ごとの「休ませる時刻」。混んでいる・回数の上限・遅い型は、しばらく後回しにする
+// 使える型の一覧（新しい Flash の順、そのあと軽い Flash-Lite）。無料の回数は型ごとに数えるので、切り替えながら使う
+async function geminiModels() {
   if (!modelPromise) modelPromise = (async () => {
-    let pick = 'gemini-2.5-flash';
+    let list = [];
     try {
       const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', { headers: { 'x-goog-api-key': S.settings.geminiKey.trim() } });
       if (r.ok) {
         const ms = ((await r.json()).models || []).filter((m) => (m.supportedGenerationMethods || []).includes('generateContent'))
           .map((m) => m.name.replace(/^models\//, ''));
         const ver = (n) => parseFloat((n.match(/gemini-(\d+(?:\.\d+)?)/) || [])[1] || 0);
-        const stable = ms.filter((n) => /^gemini-[\d.]+-flash$/.test(n));
-        const any = ms.filter((n) => /^gemini-[\d.]+-flash(-preview)?(-[\d-]+)?$/.test(n) && !/lite|image|tts|live|audio/.test(n));
-        const list = (stable.length ? stable : any).sort((a, b) => ver(b) - ver(a));
-        if (list[0]) pick = list[0];
+        const by = (re) => ms.filter((n) => re.test(n)).sort((a, b) => ver(b) - ver(a));
+        list = by(/^gemini-[\d.]+-flash$/).slice(0, 3).concat(by(/^gemini-[\d.]+-flash-lite$/).slice(0, 1));
       } else if (r.status === 400 || r.status === 403) {
         modelPromise = null; throw new Error('Gemini のキーが違うようです（⚙ 設定）');
       }
     } catch (e) { if (/キー/.test(e.message)) throw e; }
-    S.settings.geminiModel = pick; save();
-    return pick;
+    if (!list.length) list = ['gemini-flash-latest', 'gemini-2.5-flash'];
+    return list;
   })();
   return modelPromise;
 }
+// 前にうまくいった型を先に、休ませている型は後に
+async function geminiOrder() {
+  const list = (await geminiModels()).slice(), now = Date.now(), last = S.settings.geminiModel;
+  list.sort((a, b) => ((geminiRest[a] || 0) > now) - ((geminiRest[b] || 0) > now) || (b === last) - (a === last));
+  return list;
+}
+// まえの版の呼び名（設定の画面などで使う）
+async function geminiModel() { return (await geminiOrder())[0]; }
+
 async function gemini(prompt, { temp = 0.5 } = {}) {
   if (!hasGemini()) throw new Error('AI の先生には Gemini のキーが要ります（⚙ 設定）');
-  const model = await geminiModel();
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
-  const body = (think) => JSON.stringify({
-    contents: [{ role: 'user', parts: [{ text: prompt }] }],
-    generationConfig: Object.assign({ temperature: temp, responseMimeType: 'application/json' }, think ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
-  });
-  const call = (think) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': S.settings.geminiKey.trim() }, body: body(think) });
-  let r = await call(true);
-  if (r.status === 400) r = await call(false);   // 考える量の指定に対応していない型
-  if (r.status === 404) { S.settings.geminiModel = ''; modelPromise = null; save(); }
-  if (!r.ok) {
-    const t = await r.text();
-    if (r.status === 429) throw new Error('Gemini の無料の量を使い切ったか、使いすぎです。少し待ってからもう一度');
-    if (r.status === 400 && /API key/i.test(t) || r.status === 403) throw new Error('Gemini のキーが違うようです（⚙ 設定）');
-    throw new Error('Gemini につながりませんでした（' + r.status + '）');
+  const order = await geminiOrder();
+  const send = async (model, think, ms) => {
+    const ac = new AbortController(); const timer = setTimeout(() => ac.abort(), ms);
+    try {
+      return await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+        method: 'POST', signal: ac.signal,
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': S.settings.geminiKey.trim() },
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts: [{ text: prompt }] }],
+          generationConfig: Object.assign({ temperature: temp, responseMimeType: 'application/json' }, think ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
+        }),
+      });
+    } finally { clearTimeout(timer); }
+  };
+  let r = null, lastErr = '';
+  for (let i = 0; i < order.length; i++) {
+    const model = order[i], last = i === order.length - 1, t0 = Date.now();
+    try {
+      r = await send(model, true, last ? 40000 : 10000);
+      if (r.status === 400) {   // 考える量の指定に対応していない型
+        const t = await r.text();
+        if (/API key/i.test(t)) throw new Error('Gemini のキーが違うようです（⚙ 設定）');
+        r = await send(model, false, last ? 40000 : 10000);
+      }
+    } catch (e) {
+      if (/キー/.test(e.message)) throw e;
+      geminiRest[model] = Date.now() + 15 * 60000; lastErr = '返事が遅い'; r = null; continue;   // 10秒で返事がない
+    }
+    if (r.ok) {
+      if (Date.now() - t0 > 8000) geminiRest[model] = Date.now() + 15 * 60000;   // 遅かった型は次は後回し
+      else if (S.settings.geminiModel !== model) { S.settings.geminiModel = model; save(); }
+      break;
+    }
+    if (r.status === 403) throw new Error('Gemini のキーが違うようです（⚙ 設定）');
+    if (r.status === 404) { modelPromise = null; }
+    geminiRest[model] = Date.now() + (r.status === 429 ? 10 : 2) * 60000;
+    lastErr = r.status === 429 ? '無料の回数の上限' : String(r.status);
+    if (!last) r = null;
+  }
+  if (!r || !r.ok) {
+    if (/上限/.test(lastErr)) throw new Error('Gemini の無料の回数を使い切りました。少し待ってからもう一度（1日の分は夕方5時に戻ります）');
+    throw new Error('Gemini が混み合っているようです。少し待ってからもう一度（' + lastErr + '）');
   }
   const j = await r.json();
   const text = ((j.candidates || [])[0] || {}).content?.parts?.map((p) => p.text || '').join('') || '';
@@ -625,19 +681,26 @@ function convoArrive() {
 // マイクのボタン：押している間だけ録る
 function bindMic(b) {
   let on = false, ready = false;
+  b.dataset.label = b.textContent;
   const down = async (e) => {
     e.preventDefault(); if (on) return;
     if (!hasAzure()) { toast('発音の採点には Azure のキーが要ります（⚙ 設定）'); return; }
     on = true; ready = false;
+    const label = b.dataset.label;
+    const waiting = !(A.stream && A.stream.active);
+    if (waiting) b.textContent = b.classList.contains('mic') ? '⏳' : '⏳ 準備中…まだ話さないで';
     try {
       await A.micReady();
+      b.textContent = label;
       // 許可を聞かれている間に指を離したときは録らない
       if (!on) { toast('マイクが使えるようになりました。もう一度押したまま話してください'); return; }
       A.start(); ready = true; b.classList.add('on');
-    } catch (er) { on = false; toast('マイクが使えません。ブラウザの設定でマイクを許可してください'); }
+      if (waiting && b.classList.contains('micwide')) b.textContent = '🔴 どうぞ、話してください';
+    } catch (er) { b.textContent = label; on = false; toast('マイクが使えません。ブラウザの設定でマイクを許可してください'); }
   };
   const up = async (e) => {
     if (!on) return; on = false; b.classList.remove('on');
+    if (b.dataset.label) b.textContent = b.dataset.label;
     if (!ready) return;
     const rec = A.stop();
     if (rec.sec < 0.4) { toast('短すぎました。押したまま話して、言い終わってから離してください'); return; }
