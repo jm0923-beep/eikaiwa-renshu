@@ -24,8 +24,10 @@ tools/serve.js  確認用のサーバー（http://localhost:8790/）
 - 録音：Web Audio で生の音を集め 16kHz・16bit に直し、Azure の push stream に入れて連続認識（区切りごとの結果を `mergeAssess` で1つに）。iPhone のため ScriptProcessor を使う
 - 声：Azure の声（SSML、ゆっくりは rate −35%）を AudioContext で鳴らす（iPhone は通信のあとの audio.play() が止められるため）。作った声は覚えて使い回す
 - Gemini：キーで使える型の一覧から、いちばん新しい安定版の flash を自動で選ぶ（`geminiModel`）。答えは JSON
+- 版：直して公開するときは `app.js` の `VERSION` と `index.html` の `?v=` を一緒に上げる（Edge が古い app.js を使い続けたため）。設定の画面のいちばん下に「版：」が出る
+- Gemini の無料の上限（2026-12 の AI Studio）：Flash は1日20回、Flash-Lite は1日500回。英文づくりは Flash、先生の説明は Flash-Lite を先に使い、上限・混雑・遅い型は休ませて次の型へ（型ごとの速さは設定に保存）
 - 確認：`?demo` を付けて開くと、キーなしで流れだけ動く（点数と先生の言葉はでたらめ）
 
 ## まだ
-- ユーザーが Azure（Speech）と Google AI Studio（Gemini）のキーを作る → 本物で確かめる
+- キーは 12/14 に作った（Azure：eikaiwa-speech-0923・F0・Japan East、Gemini：AI Studio の「英会話練習」）。PC の Edge で声・採点・先生の説明は動いた。iPhone はまだ
 - 公開済み（2026-12-14、ユーザーの承認）：https://jm0923-beep.github.io/eikaiwa-renshu/ （GitHub jm0923-beep/eikaiwa-renshu・公開・GitHub Pages の main）。直したら commit・push すると1〜2分で変わる
