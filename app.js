@@ -451,6 +451,8 @@ function settingsView() {
     <div class="card"><h3>🧑‍🏫 Gemini（英文づくりと先生の説明）</h3>
       <div class="lbl">キー</div><input type="password" id="geminiKey" value="${esc(s.geminiKey)}" autocomplete="off">
       <div class="small">使う型：${esc(s.geminiModel || '（はじめて使うときに自動で選びます）')}</div>
+      ${s.gStat ? `<div class="small">型ごとの速さ：${Object.entries(s.gStat).filter(([, g]) => g.ms).sort((x, y) => x[1].ms - y[1].ms)
+        .map(([m, g]) => `${esc(m.replace('gemini-', ''))} ${(g.ms / 1000).toFixed(1)}秒${(g.rest || 0) > Date.now() ? '（休み中）' : ''}`).join('・')}</div>` : ''}
       <button class="btn sub small" data-act="testGemini">つながるか確かめる</button>
     </div>
     <div class="card"><h3>📱 ほかの機器へ練習を移す</h3>
