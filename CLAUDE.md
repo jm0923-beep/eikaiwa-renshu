@@ -31,3 +31,4 @@ tools/serve.js  確認用のサーバー（http://localhost:8790/）
 ## まだ
 - キーは 12/14 に作った（Azure：eikaiwa-speech-0923・F0・Japan East、Gemini：AI Studio の「英会話練習」）。PC の Edge で声・採点・先生の説明は動いた。iPhone はまだ
 - 公開済み（2026-12-14、ユーザーの承認）：https://jm0923-beep.github.io/eikaiwa-renshu/ （GitHub jm0923-beep/eikaiwa-renshu・公開・GitHub Pages の main）。直したら commit・push すると1〜2分で変わる
+- **続き**：足す練習方法を8つ提案した（`練習方法の提案.md`）。ユーザーがどれを作るか選ぶ所から。作る前に「保存して開き直すとこう見える」例で確かめる
