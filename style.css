@@ -49,6 +49,10 @@ textarea { height: 130px; resize: vertical; }
   padding: 10px; border: 1px solid #e5e7eb; border-radius: 10px; display: flex; align-items: center; gap: 8px; cursor: pointer;
 }
 .list .it + .it { margin-top: 6px; }
+.grp + .grp { margin-top: 8px; }
+.grp summary { padding: 10px 4px; font-weight: bold; cursor: pointer; border-bottom: 1px solid #e5e7eb; }
+.grp summary span { font-weight: normal; color: #6b7280; font-size: 12px; margin-left: 4px; }
+.grp[open] summary { margin-bottom: 6px; }
 .list .it .n { flex: 1; }
 .list .it span { color: #6b7280; font-size: 12px; }
 .list .it .x { background: none; border: 0; color: #9ca3af; font-size: 16px; cursor: pointer; padding: 2px 6px; }

@@ -6,7 +6,7 @@
 
 const DEMO = /[?&]demo\b/.test(location.search);   // 確認用：キーなしで流れだけ動かす（点数はでたらめ）
 const STORE = 'eikaiwa.v1';
-const VERSION = '8（12/14）';   // 直したら index.html の ?v= と一緒に上げる（古い版が残らないように）
+const VERSION = '9（12/14）';   // 直したら index.html の ?v= と一緒に上げる（古い版が残らないように）
 
 // ───────── 保存 ─────────
 const S = loadStore();
@@ -451,13 +451,31 @@ function homeView() {
     <div class="seg">${Object.entries(LEVELS).map(([k, L]) => `<button data-level="${k}" class="${s.level === k ? 'on' : ''}">${L.name.replace('通じればOK', '<br>通じればOK').replace('レベル', '<br>レベル')}</button>`).join('')}</div>
     ${packs.length ? `<button class="btn sub" data-act="addPacks">✈ 旅行の場面の練習を入れる（${packs.length}組）</button>` : ''}
     <div class="lbl">作った練習</div>
-    <div class="list">${sets.length ? sets.map((x) => {
-      const mine = x.items.filter((i) => i.role === 'me');
-      return `<div class="it" data-open="${x.id}"><div class="n">${x.kind === 'convo' ? '💬 ' : ''}${esc(x.title)}</div>
-        <span>${mine.length}${x.kind === 'convo' ? '文（自分）' : '文'}・合格 ${mine.filter((i) => i.passed).length}</span>
-        <button class="x" data-del="${x.id}">✕</button></div>`;
+    <div class="list">${sets.length ? groupSets(sets).map(([g, name, xs]) => {
+      const open = (s.open || {})[g] != null ? s.open[g] : g === 'own';
+      return `<details class="grp" data-grp="${g}" ${open ? 'open' : ''}><summary>${esc(name)}<span>（${xs.length}組）</span></summary>${xs.map(setRow).join('')}</details>`;
     }).join('') : '<div class="small">まだありません</div>'}</div>
   </div>`;
+}
+
+// 作った練習を場面ごとにまとめる（場面の順は packs.js の順。自分で作った練習は最後）
+function groupSets(sets) {
+  const scene = (x) => (x.pack ? x.pack.split('-')[0] : 'own');
+  const order = (window.PACKS || []).map((p) => p.pack.split('-')[0]).filter((g, i, a) => a.indexOf(g) === i).concat('own');
+  const groups = [];
+  for (const g of order) {
+    const xs = sets.filter((x) => scene(x) === g || (g === 'own' && !order.includes(scene(x))));
+    // 場面の中は 短い文 → 会話 の順
+    if (g !== 'own') xs.sort((a, b) => (a.kind === 'convo') - (b.kind === 'convo'));
+    if (xs.length) groups.push([g, (window.SCENES || {})[g] || '✏ 自分で作った練習', xs]);
+  }
+  return groups;
+}
+function setRow(x) {
+  const mine = x.items.filter((i) => i.role === 'me');
+  return `<div class="it" data-open="${x.id}"><div class="n">${x.kind === 'convo' ? '💬 ' : ''}${esc(x.title)}</div>
+    <span>${mine.length}${x.kind === 'convo' ? '文（自分）' : '文'}・合格 ${mine.filter((i) => i.passed).length}</span>
+    <button class="x" data-del="${x.id}">✕</button></div>`;
 }
 
 function settingsView() {
@@ -629,6 +647,8 @@ function bind() {
     speak(b.dataset.say, { slow: !!b.dataset.slow, voice: b.dataset.voice === 'p' ? S.settings.partner : undefined }).catch((er) => toast(er.message));
   }));
   document.querySelectorAll('[data-mic]').forEach(bindMic);
+  // 場面のまとまりを開いたか閉じたかを覚える
+  document.querySelectorAll('[data-grp]').forEach((d) => d.addEventListener('toggle', () => { (S.settings.open = S.settings.open || {})[d.dataset.grp] = d.open; save(); }));
 }
 function keepDraft() { const t = $('#src'); if (t) V.draft = t.value; const n = $('#ans'); if (n) V.ans = n.value; }
 

@@ -16,7 +16,7 @@
 ```
 index.html   入れ物（Azure の音声の部品 1.53.0 を jsDelivr から読む）
 app.js       ぜんぶ（保存・録音・Azure・先生の説明・取り込み・画面）
-packs.js     旅行の場面の練習（はじめから用意した分。pack の名前で入れたかを見分ける）
+packs.js     旅行の場面の練習（はじめから用意した分。pack の名前で入れたかを見分ける。SCENES はホームの一覧の場面の見出し）
 style.css    見た目
 icon.png     ホーム画面のアイコン
 tools/serve.js  確認用のサーバー（http://localhost:8790/）

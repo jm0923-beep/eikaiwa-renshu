@@ -3,6 +3,8 @@
 // 会話：['t', 相手の英語, 日本語訳] / ['m', 日本語, 英語, ほかの言い方, [ことばのしくみ…], [ヒント, 英語の出だし]]
 // 足すときは、pack に重ならない名前を付ける（入れたかどうかを pack で見分ける）
 'use strict';
+// 場面のまとまりの名前（ホームの一覧の見出し）。pack の「-」の前で引く
+window.SCENES = { airport: '✈ 空港', plane: '🛫 機内', hotel: '🏨 ホテル', restaurant: '🍽 レストラン', shop: '🛍 買い物', direction: '🚕 道を聞く・乗り物', trouble: '🆘 困ったとき' };
 window.PACKS = [
   { pack: 'airport-s', kind: 'sentence', title: '✈ 空港・入国審査', items: [
     ['窓側の席がいいです', 'Can I get a window seat?', "I'd like a window seat, please.",
