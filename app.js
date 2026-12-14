@@ -6,7 +6,7 @@
 
 const DEMO = /[?&]demo\b/.test(location.search);   // 確認用：キーなしで流れだけ動かす（点数はでたらめ）
 const STORE = 'eikaiwa.v1';
-const VERSION = '9（12/14）';   // 直したら index.html の ?v= と一緒に上げる（古い版が残らないように）
+const VERSION = '10（12/14）';   // 直したら index.html の ?v= と一緒に上げる（古い版が残らないように）
 
 // ───────── 保存 ─────────
 const S = loadStore();

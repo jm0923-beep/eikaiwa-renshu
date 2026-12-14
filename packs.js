@@ -211,3 +211,139 @@ window.PACKS = [
       ['**I really appreciate it.** ＝「本当に感謝します」。大きく助けてもらったときに。'], ['ていねいなお礼', 'Thank you ...']],
   ] },
 ];
+
+// ───────── 通しで話す会話（2026-12-14） ─────────
+// 短い文の練習の英文を、そのまま会話の流れで言う。['m', 短い文の番号] と書くと、その文（ほかの言い方・しくみ・ヒントごと）が入る。
+// 相手の行は ['t', 英語, 日本語訳]。相手が2人以上のときは日本語訳の頭に（　）で誰かを書く
+(() => {
+  const P = window.PACKS;
+  const flow = (pack, from, title, lines) => {
+    const src = P.find((p) => p.pack === from).items;
+    return { pack, kind: 'convo', title: title + '（通しで話す）', items: lines.map((x) => {
+      if (x[0] !== 'm') return x;
+      const s = src[x[1]];
+      return ['m', s[0].replace(/（[^）]*）/g, ''), ...s.slice(1)];
+    }) };
+  };
+  P.push(
+    flow('airport-f1', 'airport-s', '✈ チェックインカウンター', [
+      ['t', "Hi! Can I see your passport, please? ... Thank you. Do you have a seat preference?", 'こんにちは！パスポートを拝見できますか？……ありがとうございます。お席のご希望はありますか？'],
+      ['m', 0],
+      ['t', "Sure, I've got a window seat for you. Any bags to check today?", 'はい、窓側のお席をお取りしました。今日お預けになる荷物はありますか？'],
+      ['m', 1],
+      ['t', "Okay, please put it on the scale. ... All set. Here's your boarding pass.", 'では、はかりに載せてください。……完了です。こちらが搭乗券です。'],
+      ['m', 2],
+      ['t', "It's gate 12. Boarding starts at ten thirty.", '12番ゲートです。搭乗は10時半からです。'],
+    ]),
+    flow('airport-f2', 'airport-s', '✈ 入国審査', [
+      ['t', 'Hi there. Passport, please. ... Thanks. So, what brings you here?', 'こんにちは。パスポートをお願いします。……どうも。今回はどんな目的で？'],
+      ['m', 3],
+      ['t', 'Great. How long are you staying?', 'いいですね。どのくらい滞在しますか？'],
+      ['m', 4],
+      ['t', 'And where are you staying?', 'どこに泊まりますか？'],
+      ['m', 5],
+      ['t', "Alright, you're all set. Enjoy your trip!", 'はい、手続きは終わりです。よい旅を！'],
+    ]),
+    flow('plane-f1', 'plane-s', '🛫 機内で頼む', [
+      ['t', 'Hi, is there anything I can get you?', '（客室乗務員）何かお持ちしましょうか？'],
+      ['m', 0],
+      ['t', 'Of course. Here you go. Anything to drink?', 'もちろんです。どうぞ。お飲み物は？'],
+      ['m', 1],
+      ['t', 'Sure. And for dinner, we have chicken or fish.', 'はい。お食事はチキンかお魚です。'],
+      ['m', 2],
+      ['t', 'Here you are. Enjoy your meal.', 'どうぞ。ごゆっくり。'],
+    ]),
+    flow('plane-f2', 'plane-s', '🛫 まわりの人と、具合が悪いとき', [
+      ['m', 3],
+      ['t', 'Not at all. Go ahead.', '（後ろの席の人）ぜんぜん。どうぞ。'],
+      ['m', 4],
+      ['t', 'Oh, sure.', '（となりの席の人）あ、どうぞ。'],
+      ['t', 'Are you okay? You look a little pale.', '（客室乗務員）大丈夫ですか？少し顔色が悪いですね。'],
+      ['m', 5],
+      ['t', "I'm sorry to hear that. Let me get you some water. Please sit here and rest.", 'それはいけませんね。お水をお持ちします。ここに座って休んでください。'],
+    ]),
+    flow('hotel-f1', 'hotel-s', '🏨 ホテルで', [
+      ['m', 0],
+      ['t', 'Sure! Do you have a reservation?', 'かしこまりました。ご予約はありますか？'],
+      ['m', 1],
+      ['t', "Thank you. I'm sorry, your room isn't ready yet. It'll be ready at three.", 'ありがとうございます。申し訳ありません、お部屋の準備がまだです。3時にご用意できます。'],
+      ['m', 4],
+      ['t', "Of course. We'll keep them for you.", 'もちろんです。お預かりします。'],
+      ['m', 2],
+      ['t', "It's from seven to ten, on the second floor.", '7時から10時まで、2階です。'],
+      ['m', 3],
+      ['t', "It's sunshine one two three, all lowercase.", '「sunshine123」で、全部小文字です。'],
+      ['t', 'Front desk. How can I help you?', '（夜、部屋からフロントに電話）フロントです。どうなさいましたか？'],
+      ['m', 5],
+      ['t', "I'm so sorry about that. We'll send someone up right away.", '大変申し訳ありません。すぐに係の者を向かわせます。'],
+    ]),
+    flow('restaurant-f1', 'restaurant-s', '🍽 レストランで食事', [
+      ['t', 'Hi, welcome! How many?', 'いらっしゃいませ。何名様ですか？'],
+      ['m', 0],
+      ['t', "Right this way. Here's the menu.", 'こちらへどうぞ。メニューです。'],
+      ['m', 1],
+      ['t', 'The salmon is really good today.', '今日はサーモンがとてもおいしいですよ。'],
+      ['m', 2],
+      ['t', 'Great choice. Anything to drink?', 'いいですね。お飲み物は？'],
+      ['m', 3],
+      ['t', 'Sure. ... How was everything? Are you done with that?', 'かしこまりました。……（食後）いかがでしたか？おさげしましょうか？'],
+      ['m', 6],
+      ['t', "Of course. I'll be right back with a box.", 'もちろんです。容器をお持ちしますね。'],
+      ['m', 4],
+      ['t', 'Here you go.', 'こちらです。'],
+      ['m', 5],
+      ['t', 'Sure, we take all major cards.', 'はい、主なカードは使えます。'],
+    ]),
+    flow('shop-f1', 'shop-s', '🛍 お店で', [
+      ['t', 'Hi there! Can I help you find anything?', 'こんにちは！何かお探しですか？'],
+      ['m', 0],
+      ['t', 'Sure, take your time. ... Oh, do you like that one?', 'ごゆっくりどうぞ。……（しばらくして）それ、気に入りましたか？'],
+      ['m', 1],
+      ['t', "It's forty-five dollars.", '45ドルです。'],
+      ['m', 2],
+      ['t', 'Of course. The fitting room is right over there. ... How did it fit?', 'もちろん。試着室はあちらです。……（試着のあと）サイズはどうでしたか？'],
+      ['m', 3],
+      ['t', "Let me check. ... Yes, here's a small.", '確認しますね。……はい、Sサイズです。'],
+      ['m', 4],
+      ['t', 'Great! Would you like a bag?', 'ありがとうございます！袋はお使いになりますか？'],
+      ['m', 5],
+      ['t', 'Okay. Have a nice day!', 'わかりました。よい一日を！'],
+    ]),
+    flow('direction-f1', 'direction-s', '🚕 駅への道', [
+      ['m', 0],
+      ['t', "It's on Park Avenue, about a mile from here.", 'パーク通りにあります。ここから1マイル（約1.6キロ）くらいです。'],
+      ['m', 1],
+      ['t', "Yeah, it's about a twenty-minute walk.", 'ええ、歩いて20分くらいです。'],
+      ['m', 5],
+      ['t', "Sure. We're right here. Go straight, and it's right here, on the left.", 'いいですよ。今ここです。まっすぐ行って、ここ、左側です。'],
+    ]),
+    flow('direction-f2', 'direction-s', '🚕 タクシーとバス', [
+      ['t', 'Hi, where to?', '（タクシーで）こんにちは。どちらまで？'],
+      ['m', 2],
+      ['t', "Sure, no problem. ... Here we are. That's fifteen dollars.", 'かしこまりました。……着きました。15ドルです。'],
+      ['t', 'Hi, can I help you?', '（次の日、バス乗り場の係の人）こんにちは。何かお困りですか？'],
+      ['m', 3],
+      ['t', 'Yes, it does. The next one leaves in ten minutes.', 'はい、行きますよ。次は10分後に出ます。'],
+      ['m', 4],
+      ['t', 'From the machine right over there. You can also pay by card on the bus.', 'すぐそこの券売機で買えます。バスの中でカードで払うこともできます。'],
+    ]),
+    flow('trouble-f1', 'trouble-s', '🆘 財布をなくして', [
+      ['m', 4],
+      ['t', "Sure. What's going on?", 'ええ。どうしましたか？'],
+      ['m', 3],
+      ['t', "Oh no. Okay, so we'll need to fill out a report. Can you tell me when and where you last had it?", 'それは大変。では届けを書きましょう。最後に持っていたのはいつ、どこですか？'],
+      ['m', 0],
+      ['t', 'Sure. When and where did you last have it?', 'いいですよ。最後に持っていたのはいつ、どこですか？'],
+      ['m', 1],
+      ['m', 2],
+      ['t', "No problem. I'll speak slowly. Let's fill out this form together.", '大丈夫ですよ。ゆっくり話しますね。いっしょにこの用紙を書きましょう。'],
+    ]),
+    flow('trouble-f2', 'trouble-s', '🆘 道に迷って', [
+      ['t', 'Hi, are you okay? You look a little lost.', '大丈夫ですか？道に迷っているようですね。'],
+      ['m', 5],
+      ['t', 'Where are you headed? ... Oh, is your friend okay? She looks really pale.', 'どこへ行くんですか？……あれ、お連れの方は大丈夫？顔が真っ青ですよ。'],
+      ['m', 6],
+      ['t', "Okay, I'm calling for an ambulance right now. Stay with her.", 'わかりました。今すぐ救急車を呼びます。そばにいてあげてください。'],
+    ]),
+  );
+})();
