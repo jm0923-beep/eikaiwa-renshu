@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>英会話練習 画面の見本</title>
+<style>
+  body { margin: 0; padding: 24px; background: #eef1f5; font-family: "BIZ UDPGothic", "Yu Gothic UI", "Meiryo", sans-serif; color: #1f2937; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .lead { margin: 0 0 20px; color: #555; font-size: 14px; }
+  .row { display: flex; flex-wrap: wrap; gap: 22px; align-items: flex-start; }
+  .cap { width: 300px; font-size: 13px; color: #444; margin-top: 8px; line-height: 1.5; }
+  .cap b { color: #1d4ed8; }
+  .phone { width: 300px; height: 600px; background: #fff; border-radius: 34px; border: 9px solid #1f2937; box-shadow: 0 8px 24px rgba(0,0,0,.15); overflow: hidden; display: flex; flex-direction: column; }
+  .bar { background: #1d4ed8; color: #fff; padding: 14px 16px 10px; font-size: 15px; font-weight: bold; display: flex; justify-content: space-between; align-items: center; }
+  .bar small { font-weight: normal; font-size: 11px; opacity: .85; }
+  .body { padding: 14px 16px; flex: 1; display: flex; flex-direction: column; gap: 10px; overflow: hidden; font-size: 14px; }
+  .lbl { font-size: 11px; color: #6b7280; }
+  textarea { width: 100%; box-sizing: border-box; height: 92px; border: 1px solid #cbd5e1; border-radius: 10px; padding: 8px; font: inherit; font-size: 13px; resize: none; }
+  .seg { display: flex; border: 1px solid #cbd5e1; border-radius: 10px; overflow: hidden; }
+  .seg span { flex: 1; text-align: center; padding: 7px 0; font-size: 12px; border-right: 1px solid #cbd5e1; }
+  .seg span:last-child { border-right: 0; }
+  .seg .on { background: #1d4ed8; color: #fff; font-weight: bold; }
+  .btn { background: #1d4ed8; color: #fff; text-align: center; padding: 11px; border-radius: 12px; font-weight: bold; }
+  .btn.sub { background: #e5e7eb; color: #1f2937; font-weight: normal; }
+  .btn.green { background: #16a34a; }
+  .list div { padding: 9px 10px; border: 1px solid #e5e7eb; border-radius: 10px; margin-bottom: 6px; display: flex; justify-content: space-between; font-size: 13px; }
+  .list span { color: #6b7280; font-size: 11px; }
+  .ja { font-size: 20px; font-weight: bold; text-align: center; margin: 18px 0 4px; line-height: 1.5; }
+  .note { font-size: 12px; color: #6b7280; text-align: center; }
+  .hint { background: #fef9c3; border-radius: 10px; padding: 8px 10px; font-size: 12px; }
+  .en { font-size: 21px; font-weight: bold; text-align: center; line-height: 1.5; margin-top: 6px; }
+  .gram { background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 12px; padding: 8px 10px; font-size: 12px; line-height: 1.55; display: flex; flex-direction: column; gap: 5px; }
+  .gram .gt { font-weight: bold; color: #15803d; font-size: 12px; }
+  .gram b { color: #1d4ed8; }
+  .gram .gs { color: #6b7280; font-size: 11.5px; }
+  .play { display: flex; gap: 8px; }
+  .play div { flex: 1; }
+  .mic { width: 84px; height: 84px; border-radius: 50%; background: #dc2626; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 34px; margin: 6px auto 0; box-shadow: 0 0 0 8px #fee2e2; }
+  .words { font-size: 21px; font-weight: bold; text-align: center; line-height: 1.6; }
+  .ok { color: #16a34a; } .mid { color: #d97706; text-decoration: underline wavy #d97706; } .ng { color: #dc2626; text-decoration: underline wavy #dc2626; }
+  .score { display: flex; justify-content: space-between; font-size: 12px; background: #f1f5f9; border-radius: 10px; padding: 8px 10px; }
+  .score b { font-size: 16px; }
+  .teacher { display: flex; gap: 8px; }
+  .face { width: 36px; height: 36px; border-radius: 50%; background: #c7d2fe; flex: none; display: flex; align-items: center; justify-content: center; font-size: 18px; }
+  .bubble { background: #eef2ff; border-radius: 12px; padding: 8px 10px; font-size: 12.5px; line-height: 1.55; }
+  .tries { text-align: center; font-size: 12px; color: #6b7280; }
+  .dots { letter-spacing: 4px; color: #16a34a; }
+  .chat { display: flex; flex-direction: column; gap: 8px; flex: 1; }
+  .them, .me { max-width: 80%; padding: 8px 10px; border-radius: 12px; font-size: 13px; line-height: 1.45; }
+  .them { background: #f1f5f9; align-self: flex-start; }
+  .them i { display: block; font-style: normal; color: #6b7280; font-size: 11px; margin-top: 3px; }
+  .me { background: #dbeafe; align-self: flex-end; }
+  .wait { text-align: center; font-size: 12px; color: #1d4ed8; background: #eff6ff; border-radius: 10px; padding: 7px; }
+  .tools { display: flex; gap: 6px; }
+  .tools div { flex: 1; background: #e5e7eb; border-radius: 10px; text-align: center; padding: 8px 0; font-size: 11.5px; }
+</style>
+</head>
+<body>
+<h1>英会話練習 ― 画面の見本（iPhone の画面の大きさ）</h1>
+<p class="lead">まだ動きません。形と流れを見ていただくためのものです。①→②→③→④の順に進み、⑤は会話の練習です。</p>
+
+<div class="row">
+
+<!-- ① 入れる -->
+<div>
+<div class="phone">
+  <div class="bar">練習を作る <small>⚙ 設定</small></div>
+  <div class="body">
+    <div class="lbl">練習したいことを日本語で（1行に1つ）</div>
+    <textarea>窓側の席がいいです
+これはいくらですか
+おすすめは何ですか
+チェックインをお願いします</textarea>
+    <div class="lbl">種類</div>
+    <div class="seg"><span>単語</span><span class="on">短い文</span><span>会話</span></div>
+    <div class="lbl">厳しさ</div>
+    <div class="seg"><span>だいたい<br>通じればOK</span><span class="on">ふつう</span><span>先生<br>レベル</span></div>
+    <div class="btn">英語にして練習を始める</div>
+    <div class="lbl">作った練習</div>
+    <div class="list">
+      <div>空港・機内 <span>12文・合格 8</span></div>
+      <div>レストラン <span>15文・合格 3</span></div>
+    </div>
+  </div>
+</div>
+<div class="cap"><b>①</b> 日本語で書くと、AI が<b>旅行で実際に使う言い方</b>の英語にします。作った練習は残り、あとで続きから。</div>
+</div>
+
+<!-- ② 考える -->
+<div>
+<div class="phone">
+  <div class="bar">空港・機内 <small>3 / 12</small></div>
+  <div class="body">
+    <div class="ja">窓側の席がいいです</div>
+    <div class="note">英語で何と言うか、考えてみましょう。<br>時間制限はありません。</div>
+    <div style="flex:1"></div>
+    <div class="hint">💡 ヒント：「〜をもらえますか？」の形で。 <b>Can I get …?</b></div>
+    <div class="btn sub">💡 ヒントを見る</div>
+    <div class="btn">答えを見る</div>
+  </div>
+</div>
+<div class="cap"><b>②</b> <b>立ち止まって考える</b>ための画面。自分で答えを出してから次へ。ヒントは段階的に出せます。</div>
+</div>
+
+<!-- ③ お手本と録音 -->
+<div>
+<div class="phone">
+  <div class="bar">空港・機内 <small>3 / 12</small></div>
+  <div class="body">
+    <div class="note">窓側の席がいいです</div>
+    <div class="en">Can I get a window seat?</div>
+    <div class="note">ほかの言い方：I'd like a window seat, please.</div>
+    <div class="play">
+      <div class="btn sub">🔊 ふつう</div>
+      <div class="btn sub">🐢 ゆっくり</div>
+    </div>
+    <div class="gram">
+      <div class="gt">📘 ことばのしくみ</div>
+      <div><b>Can I get 〜?</b> ＝「〜をもらえますか？」<br>お店・機内・ホテルで何かを頼むときの、いちばん使いやすい形。</div>
+      <div><b>a window seat</b> ＝ 窓の席（window が seat を説明）。通路側は <b>an aisle seat</b>（アイル）。</div>
+      <div class="gs">ていねいにしたいときは、最後に <b>please</b> を足すだけでOK。</div>
+    </div>
+    <div style="flex:1"></div>
+    <div class="note">お手本を聞いたら、まねして言ってみましょう</div>
+    <div class="mic">🎤</div>
+    <div class="note">押している間だけ録音します</div>
+  </div>
+</div>
+<div class="cap"><b>③</b> 英文と<b>お手本の声</b>（何回でも・ゆっくりも）。その下に<b>簡単な文法の説明</b>（使う場面・言いかえ）。マイクを押して自分で言います。</div>
+</div>
+
+<!-- ④ 判定 -->
+<div>
+<div class="phone">
+  <div class="bar">空港・機内 <small>3 / 12</small></div>
+  <div class="body">
+    <div class="words"><span class="ok">Can</span> <span class="ok">I</span> <span class="ok">get</span> <span class="ok">a</span> <span class="mid">window</span> <span class="ng">seat?</span></div>
+    <div class="score"><span>発音 <b>72</b></span><span>流れ <b>85</b></span><span>合格ライン <b>80</b></span></div>
+    <div class="teacher">
+      <div class="face">🧑‍🏫</div>
+      <div class="bubble"><b>seat</b> が「シート」になって、<b>sheet（シーツ）</b>に聞こえます。<br>舌を上の歯の裏に近づけて、すき間から息を出す「スィー」の音で。<br><b>window</b> は最後の「ウ」を軽く。</div>
+    </div>
+    <div class="play">
+      <div class="btn sub">🔊 seat だけ</div>
+      <div class="btn sub">🐢 全体をゆっくり</div>
+    </div>
+    <div style="flex:1"></div>
+    <div class="tries">合格まで：<span class="dots">○○●</span>（3回目）</div>
+    <div class="btn">🎤 もう一度言う</div>
+  </div>
+</div>
+<div class="cap"><b>④</b> <b>Azure が単語・音ごとに点数</b>を測り（緑＝よい・橙＝おしい・赤＝直す）、<b>Gemini 先生がその点数をもとに直し方</b>を説明。合格ラインを超えるまで何度でも。</div>
+</div>
+
+<!-- ⑤ 会話 -->
+<div>
+<div class="phone">
+  <div class="bar">会話：ホテルのチェックイン <small>2 / 6</small></div>
+  <div class="body">
+    <div class="chat">
+      <div class="them">Hi, welcome! Do you have a reservation?<i>こんにちは。ご予約はありますか？</i></div>
+      <div class="me">Yes, under Sato.</div>
+      <div class="them">Great. Can I see your passport, please?<i>（訳は押すと出ます）</i></div>
+    </div>
+    <div class="wait">あなたの番です。準備ができたら押してください（待っています）</div>
+    <div class="tools">
+      <div>💡 ヒント</div><div>🇯🇵 日本語で<br>言うと？</div><div>🔁 もう一度<br>言って</div>
+    </div>
+    <div class="mic" style="width:64px;height:64px;font-size:26px">🎤</div>
+  </div>
+</div>
+<div class="cap"><b>⑤</b> 会話の練習も、相手は<b>こちらが押すまで待ちます</b>。困ったらヒント・日本語で・もう一度。終わったら、うまく言えなかった文を復習に回します。</div>
+</div>
+
+</div>
+</body>
+</html>
