@@ -243,6 +243,7 @@ let modelPromise = null;
 // 型ごとの記録（速さの平均 ms・休ませる時刻 rest）。機器に保存して、読み込み直しても覚えておく
 const gStat = (m) => ((S.settings.gStat = S.settings.gStat || {})[m] = S.settings.gStat[m] || {});
 // 使える型の一覧（新しい Flash の順、そのあと軽い Flash-Lite）。無料の回数は型ごとに数えるので、切り替えながら使う
+// 無料の上限（2026-12 の AI Studio）：Flash は1分5回・1日20回、Flash-Lite は1分15回・1日500回
 async function geminiModels() {
   if (!modelPromise) modelPromise = (async () => {
     let list = [];
@@ -253,7 +254,7 @@ async function geminiModels() {
           .map((m) => m.name.replace(/^models\//, ''));
         const ver = (n) => parseFloat((n.match(/gemini-(\d+(?:\.\d+)?)/) || [])[1] || 0);
         const by = (re) => ms.filter((n) => re.test(n)).sort((a, b) => ver(b) - ver(a));
-        list = by(/^gemini-[\d.]+-flash$/).slice(0, 3).concat(by(/^gemini-[\d.]+-flash-lite$/).slice(0, 1));
+        list = by(/^gemini-[\d.]+-flash$/).slice(0, 3).concat(by(/^gemini-[\d.]+-flash-lite$/).slice(0, 2));
       } else if (r.status === 400 || r.status === 403) {
         modelPromise = null; throw new Error('Gemini のキーが違うようです（⚙ 設定）');
       }
@@ -263,19 +264,26 @@ async function geminiModels() {
   })();
   return modelPromise;
 }
-// 休ませていない型を先に、その中では速かった型から（まだ使っていない型は新しい順のまま）
-async function geminiOrder() {
+// 休ませていない型を先に。lite のときは Flash-Lite を先に。その中では速かった型から（まだ使っていない型は新しい順のまま）
+async function geminiOrder(lite = false) {
   const list = await geminiModels(), now = Date.now();
-  const key = (m, i) => [(gStat(m).rest || 0) > now ? 1 : 0, gStat(m).ms || 4000 + i];
-  return list.map((m, i) => [m, key(m, i)]).sort((x, y) => x[1][0] - y[1][0] || x[1][1] - y[1][1]).map((x) => x[0]);
+  const key = (m, i) => [(gStat(m).rest || 0) > now ? 1 : 0, /-lite$/.test(m) === lite ? 0 : 1, gStat(m).ms || 4000 + i];
+  return list.map((m, i) => [m, key(m, i)]).sort((x, y) => x[1][0] - y[1][0] || x[1][1] - y[1][1] || x[1][2] - y[1][2]).map((x) => x[0]);
+}
+// 次の太平洋時間の0時（Gemini の1日の回数が戻る時刻。日本では夕方5時、夏は4時）
+function nextPacificMidnight() {
+  const now = new Date();
+  const pt = new Date(now.toLocaleString('en-US', { timeZone: 'America/Los_Angeles' }));
+  const next = new Date(pt); next.setHours(24, 0, 0, 0);
+  return now.getTime() + (next - pt) + 60000;
 }
 // まえの版の呼び名（設定の画面などで使う）
 async function geminiModel() { return (await geminiOrder())[0]; }
 
 // いちばん良さそうな型に聞き、2.5秒で返事がなければ次の型にも同時に聞く。先に返ってきた答えを使う
-async function gemini(prompt, { temp = 0.5 } = {}) {
+async function gemini(prompt, { temp = 0.5, lite = false } = {}) {
   if (!hasGemini()) throw new Error('AI の先生には Gemini のキーが要ります（⚙ 設定）');
-  const order = await geminiOrder();
+  const order = await geminiOrder(lite);
   const send = (model, think, signal) => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: 'POST', signal,
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': S.settings.geminiKey.trim() },
@@ -312,7 +320,9 @@ async function gemini(prompt, { temp = 0.5 } = {}) {
         started[model] = 0;
         if (res.status === 403) return finish({ err: 'key' });
         if (res.status === 404) modelPromise = null;
-        gStat(model).rest = Date.now() + (res.status === 429 ? 10 : 2) * 60000;
+        // 1日の上限なら、回数が戻る時刻（太平洋時間の0時）まで休ませる。1分の上限なら1分、混んでいるなら2分
+        const body = res.status === 429 ? await res.text().catch(() => '') : '';
+        gStat(model).rest = /PerDay/i.test(body) ? nextPacificMidnight() : Date.now() + (res.status === 429 ? 1 : 2) * 60000;
         lastErr = res.status === 429 ? '無料の回数の上限' : String(res.status);
         throw 0;
       })().catch(() => {
@@ -394,7 +404,7 @@ Rules:
 - Focus on the 1 or 2 worst points only. Say which word, what it sounded like (e.g. "seat が sheet に聞こえます"), and how to move the mouth/tongue/lips, using simple katakana approximations.
 - Japanese speakers' typical issues: L/R, TH, V/B, F/H, adding extra vowels at word ends (グッド→good), si/shi. Use them only if the data supports it.
 - Max 3 short sentences. Friendly tone like a teacher next to them.
-Return JSON: {"comment":"...","words":["the 1-2 English words to practice alone (exact words from the sentence)"]}`, { temp: 0.4 });
+Return JSON: {"comment":"...","words":["the 1-2 English words to practice alone (exact words from the sentence)"]}`, { temp: 0.4, lite: true });
   return { comment: String(out.comment || ''), words: Array.isArray(out.words) ? out.words.map(String).slice(0, 2) : [] };
 }
 
