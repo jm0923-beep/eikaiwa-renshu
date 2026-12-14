@@ -28,4 +28,4 @@ tools/serve.js  確認用のサーバー（http://localhost:8790/）
 
 ## まだ
 - ユーザーが Azure（Speech）と Google AI Studio（Gemini）のキーを作る → 本物で確かめる
-- iPhone で使うには https で公開する必要がある（マイクのため）。公開のしかたはユーザーと相談
+- 公開済み（2026-12-14、ユーザーの承認）：https://jm0923-beep.github.io/eikaiwa-renshu/ （GitHub jm0923-beep/eikaiwa-renshu・公開・GitHub Pages の main）。直したら commit・push すると1〜2分で変わる
