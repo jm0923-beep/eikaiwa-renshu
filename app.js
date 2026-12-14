@@ -240,7 +240,8 @@ function judge(r) {
 
 // ───────── Gemini：英文づくりと先生の説明 ─────────
 let modelPromise = null;
-const geminiRest = {};   // 型ごとの「休ませる時刻」。混んでいる・回数の上限・遅い型は、しばらく後回しにする
+// 型ごとの記録（速さの平均 ms・休ませる時刻 rest）。機器に保存して、読み込み直しても覚えておく
+const gStat = (m) => ((S.settings.gStat = S.settings.gStat || {})[m] = S.settings.gStat[m] || {});
 // 使える型の一覧（新しい Flash の順、そのあと軽い Flash-Lite）。無料の回数は型ごとに数えるので、切り替えながら使う
 async function geminiModels() {
   if (!modelPromise) modelPromise = (async () => {
@@ -262,61 +263,71 @@ async function geminiModels() {
   })();
   return modelPromise;
 }
-// 前にうまくいった型を先に、休ませている型は後に
+// 休ませていない型を先に、その中では速かった型から（まだ使っていない型は新しい順のまま）
 async function geminiOrder() {
-  const list = (await geminiModels()).slice(), now = Date.now(), last = S.settings.geminiModel;
-  list.sort((a, b) => ((geminiRest[a] || 0) > now) - ((geminiRest[b] || 0) > now) || (b === last) - (a === last));
-  return list;
+  const list = await geminiModels(), now = Date.now();
+  const key = (m, i) => [(gStat(m).rest || 0) > now ? 1 : 0, gStat(m).ms || 4000 + i];
+  return list.map((m, i) => [m, key(m, i)]).sort((x, y) => x[1][0] - y[1][0] || x[1][1] - y[1][1]).map((x) => x[0]);
 }
 // まえの版の呼び名（設定の画面などで使う）
 async function geminiModel() { return (await geminiOrder())[0]; }
 
+// いちばん良さそうな型に聞き、2.5秒で返事がなければ次の型にも同時に聞く。先に返ってきた答えを使う
 async function gemini(prompt, { temp = 0.5 } = {}) {
   if (!hasGemini()) throw new Error('AI の先生には Gemini のキーが要ります（⚙ 設定）');
   const order = await geminiOrder();
-  const send = async (model, think, ms) => {
-    const ac = new AbortController(); const timer = setTimeout(() => ac.abort(), ms);
-    try {
-      return await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-        method: 'POST', signal: ac.signal,
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': S.settings.geminiKey.trim() },
-        body: JSON.stringify({
-          contents: [{ role: 'user', parts: [{ text: prompt }] }],
-          generationConfig: Object.assign({ temperature: temp, responseMimeType: 'application/json' }, think ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
-        }),
-      });
-    } finally { clearTimeout(timer); }
-  };
-  let r = null, lastErr = '';
-  for (let i = 0; i < order.length; i++) {
-    const model = order[i], last = i === order.length - 1, t0 = Date.now();
-    try {
-      r = await send(model, true, last ? 40000 : 10000);
-      if (r.status === 400) {   // 考える量の指定に対応していない型
-        const t = await r.text();
-        if (/API key/i.test(t)) throw new Error('Gemini のキーが違うようです（⚙ 設定）');
-        r = await send(model, false, last ? 40000 : 10000);
-      }
-    } catch (e) {
-      if (/キー/.test(e.message)) throw e;
-      geminiRest[model] = Date.now() + 15 * 60000; lastErr = '返事が遅い'; r = null; continue;   // 10秒で返事がない
-    }
-    if (r.ok) {
-      if (Date.now() - t0 > 8000) geminiRest[model] = Date.now() + 15 * 60000;   // 遅かった型は次は後回し
-      else if (S.settings.geminiModel !== model) { S.settings.geminiModel = model; save(); }
-      break;
-    }
-    if (r.status === 403) throw new Error('Gemini のキーが違うようです（⚙ 設定）');
-    if (r.status === 404) { modelPromise = null; }
-    geminiRest[model] = Date.now() + (r.status === 429 ? 10 : 2) * 60000;
-    lastErr = r.status === 429 ? '無料の回数の上限' : String(r.status);
-    if (!last) r = null;
+  const send = (model, think, signal) => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+    method: 'POST', signal,
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': S.settings.geminiKey.trim() },
+    body: JSON.stringify({
+      contents: [{ role: 'user', parts: [{ text: prompt }] }],
+      generationConfig: Object.assign({ temperature: temp, responseMimeType: 'application/json' }, think ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
+    }),
+  });
+  const note = (m, ms) => { const g = gStat(m); g.ms = Math.round(g.ms ? g.ms * 0.6 + ms * 0.4 : ms); };
+  const r = await new Promise((resolve) => {
+    const ctrls = [], started = {}; let next = 0, running = 0, done = false, lastErr = '', timer = 0;
+    const finish = (v) => {
+      if (done) return; done = true; clearTimeout(timer);
+      // 答えを待たずに打ち切った型は、そこまでの時間を遅さとして覚える
+      for (const m in started) if (started[m]) note(m, Date.now() - started[m]);
+      ctrls.forEach((c) => c.abort()); save(); resolve(v); };
+    const launch = () => {
+      clearTimeout(timer);
+      if (done) return;
+      if (next >= order.length) { if (!running) finish({ err: lastErr }); return; }
+      const model = order[next++], ac = new AbortController(), t0 = Date.now(); started[model] = t0; ctrls.push(ac); running++;
+      timer = setTimeout(launch, 2500);   // 返事が遅ければ、次の型にも聞く
+      (async () => {
+        let res = await send(model, true, ac.signal);
+        if (res.status === 400) {   // 考える量の指定に対応していない型
+          const t = await res.text();
+          if (/API key/i.test(t)) return finish({ err: 'key' });
+          res = await send(model, false, ac.signal);
+        }
+        if (res.ok) {
+          const j = await res.json();   // 中身を読み終えてから、ほかの型を打ち切る
+          started[model] = 0; note(model, Date.now() - t0); gStat(model).rest = 0; S.settings.geminiModel = model; return finish({ j });
+        }
+        started[model] = 0;
+        if (res.status === 403) return finish({ err: 'key' });
+        if (res.status === 404) modelPromise = null;
+        gStat(model).rest = Date.now() + (res.status === 429 ? 10 : 2) * 60000;
+        lastErr = res.status === 429 ? '無料の回数の上限' : String(res.status);
+        throw 0;
+      })().catch(() => {
+        if (!ac.signal.aborted) { running--; if (!done) launch(); }
+      }).finally(() => { if (ac.signal.aborted && !done) running--; });
+    };
+    launch();
+    setTimeout(() => finish({ err: '返事がない' }), 40000);
+  });
+  if (r.err === 'key') throw new Error('Gemini のキーが違うようです（⚙ 設定）');
+  if (r.err !== undefined) {
+    if (/上限/.test(r.err)) throw new Error('Gemini の無料の回数を使い切りました。少し待ってからもう一度（1日の分は夕方5時に戻ります）');
+    throw new Error('Gemini が混み合っているようです。少し待ってからもう一度（' + r.err + '）');
   }
-  if (!r || !r.ok) {
-    if (/上限/.test(lastErr)) throw new Error('Gemini の無料の回数を使い切りました。少し待ってからもう一度（1日の分は夕方5時に戻ります）');
-    throw new Error('Gemini が混み合っているようです。少し待ってからもう一度（' + lastErr + '）');
-  }
-  const j = await r.json();
+  const j = r.j;
   const text = ((j.candidates || [])[0] || {}).content?.parts?.map((p) => p.text || '').join('') || '';
   try { return JSON.parse(text.replace(/^```(json)?|```$/g, '').trim()); } catch (e) { throw new Error('AI の答えを読めませんでした。もう一度ためしてください'); }
 }
