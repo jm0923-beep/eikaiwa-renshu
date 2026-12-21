@@ -7,7 +7,7 @@
 
 const DEMO = /[?&]demo\b/.test(location.search);   // 確認用：キーなしで流れだけ動かす（点数はでたらめ）
 const STORE = 'eikaiwa.v2';
-const VERSION = '14（12/21）';   // 直したら index.html の ?v=（3つ）と sw.js の CACHE と一緒に上げる
+const VERSION = '15（12/21）';   // 直したら index.html の ?v=（3つ）と sw.js の CACHE と一緒に上げる
 
 // ───────── 小さな道具 ─────────
 const $ = (q) => document.querySelector(q);
@@ -756,14 +756,14 @@ function target() {
   if (it.type === 'new' || it.type === 'review') return { st: it, c: cardFor(p, CARD[it.cid]) };
   return null;
 }
-// 次の練習へ来たとき：声を鳴らす
+// 次の練習へ来たとき：おさらいは合図を出す（お手本の声は、押したときだけ鳴らす）
 function arrive() {
   const it = curItem(); if (!it) return;
   const p = me();
   if (it.type === 'new' || it.type === 'review') {
     Object.assign(it, freshState(it.stage ? {} : { stage: it.type === 'new' ? 'model' : 'think' }));
     render();
-    if (it.type === 'new') sayThenListen(cardFor(p, CARD[it.cid]).en); else autoListen();
+    if (it.type === 'review') autoListen();   // 新しい言葉は、意味を読んでから 🔊 を押してもらう（お手本は押したときだけ鳴らす）
   } else if (it.type === 'listen') {
     render(); say(cardFor(p, CARD[it.cid]).en, { voice: it.voice });
   } else if (it.type === 'talk') {
@@ -796,7 +796,7 @@ const micBtn = (label) => `<button class="mic" data-mic data-label="${esc(label)
 // 聞き取れなかったときなどの、ふくろうの促し
 const ASK = {
   sorry: '聞き取れなかったよ。合図（ピッ）のあとで、もう一度言ってね。',
-  silent: '声が聞こえなかったよ。お手本のあとの合図（ピッ）で言ってね。',
+  silent: '声が聞こえなかったよ。合図（ピッ）のあとで言ってね。',
   stop: '聞き取れなかったよ。マイクの近くで、少し大きな声で言ってみてね。🎤を押すと、もう一度聞くよ。',
   think: '思い出せたら、🎤を押して言ってね。💡ヒントや🔊答えを聞いてもいいよ。',
   tap: '🎤を押すと、合図のあとで聞くよ。',
@@ -823,7 +823,7 @@ function cardBody(st, c, p, compact) {
       ${tools}
       ${c.tip ? `<div class="tip">💡 ${esc(c.tip)}</div>` : ''}
       ${compact ? '' : '<div class="spacer"></div>'}
-      ${askBub(st)}${micBtn('🎤を押すと、合図のあとで聞くよ')}`;
+      ${askBub(st)}${micBtn('意味が分かったら🔊を押してね。お手本のあとで合図が出るよ')}`;
   }
   // 判定
   const r = st.res, j = st.judge;
@@ -1195,7 +1195,7 @@ function missed(kind) {
   if (st.miss > 2) { st.ask = 'stop'; render(); return; }
   st.ask = kind === 'empty' ? 'sorry' : 'silent'; render();
   if (kind === 'empty') sayThenListen('Sorry? One more time, please.');
-  else sayThenListen(t.c.en);   // 声が聞こえなかった：お手本をもう一度鳴らしてから
+  else autoListen();   // 声が聞こえなかった：もう一度合図を出す（お手本は押したときだけ鳴らす）
 }
 // マイクのボタンの見た目を、いまの「聞く」の様子に合わせる
 function paintMic() {
@@ -1242,11 +1242,7 @@ async function scoreIt(rec) {
     st.focus = cm.words.filter((w) => tokens(c.en).some((x) => norm(x) === norm(w)));
   }
   render();
-  // 言えなかったとき：説明を読む間をおいてから、お手本を鳴らして、もう一度合図を出す（3回まで）。何か押したらやめる
-  if (!j.pass && st.tries < 3) {
-    const tok = LS.tok;
-    setTimeout(() => { if (tok === LS.tok && target() && target().st === st && st.stage === 'result') sayThenListen(c.en); }, 4000);
-  }
+  // 言えなかったとき：説明を読めるよう、自動では鳴らさない。🔊（お手本のあとで合図）か 🎤 を押してもらう
 }
 
 // ───────── 試しモード（確認用） ─────────
