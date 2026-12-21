@@ -45,6 +45,8 @@ tools/serve.js  確認用のサーバー（http://localhost:8790/、.claude/laun
 - 録音：Web Audio で生の音を集め 16kHz・16bit に直し、Azure の push stream に入れて連続認識（`mergeAssess`）。iPhone のため ScriptProcessor。**録り終えたらすぐマイクを手放す**（開いたままだと iPhone は通話の形になり、お手本の声がとても小さくなる。版12）。そのため合図のたびに「⏳ 準備中」→「🔴 どうぞ」になる。押さずに始めて iPhone の音の仕組みが止まったままなら、「🎤を押してね」と出す（押せば動く）
 - 声：Azure の声（SSML、ふつう −8%・ゆっくり −35%）を AudioContext で鳴らす（iPhone は通信のあとの audio.play() が止められるため）。音の仕組みは押すたび（touchend・click も）に running でなければ起こし直す（iPhone の interrupted 対策）。**マナーモードでは鳴らなくてよい**（12/21 ユーザー。audioSession を playback にしない）。声を作る道具（SpeechSynthesizer）は使い回し、頼みは1つずつ順に。Azure F0 は1分に20回ほどまでなので、混んだら待ってやり直す。次の練習の声は先に作る（prefetchNext）
 - 説明：Azure の音ごとの点から決まった説明（`problems` → 子ども `kidComment`／おとな `teacherComment`。直し方の表 `PH` の kid・tip）。AI に発音を推測させない
+  - 版16（12/21 ユーザーの希望「どこが良くないかのアドバイスを増やす」）：弱い音が単語のどの部分か（音節の Grapheme、「water」の「ter」の所）を言う。アクセントは `prosodyTips`：Azure の単語ごとの Feedback.Prosody（変な所で切れた UnexpectedBreak・「,」で間がない MissingBreak・声が平ら Monotone）と、いちばん強く言う単語（文の最後の中身のある単語。to・a・the・please などは除く）・文の最後を上げるか下げるか（「?」で終わり疑問詞で始まらない＝上げる）
+  - 吹き出しはこれまでどおり（子どもは直す所1つ・おとなは1〜2つ＋アクセントが足りないときはアクセント1つ）。残りは「もっと教えて」（子ども）／「くわしく」（おとな）を押すと開く箱に出す（子どもは4つまで・おとなは6つまで）
 - カードの en の `{name}`・`{age}` は、人の設定の英語の名前・年齢に置きかわる（入っていない人には出さない）。**お子さんの名前などはコードに書かない**（公開しているため）
 - 版：直して公開するときは `app.js` の `VERSION`、`index.html` の `?v=`（3つ）、`sw.js` の `CACHE` と `FILES` の `?v=` を一緒に上げる
 - 確認：`?demo` を付けて開くと（合図で聞く所は、4回に1回「声がしない」、4回に1回「聞き取れない」になる）、キーなしで流れだけ動く（「ためし」の人ができる。点数はでたらめで、最後の単語に「R が L に聞こえた」の音の点を付ける）。サービスワーカーは試しモードでは使わない

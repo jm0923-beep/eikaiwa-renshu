@@ -99,6 +99,10 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .praise.oshii { color: #ea580c; }
 .bub { background: #eef2ff; border-radius: 14px; padding: 10px 12px; font-size: 14.5px; line-height: 1.7; display: flex; gap: 8px; align-items: flex-start; }
 .bub .f { font-size: 26px; line-height: 1; }
+.more { background: #f8fafc; border: 2px solid #e2e8f0; border-radius: 14px; padding: 8px 12px; font-size: 14px; line-height: 1.7; }
+.more summary { cursor: pointer; font-weight: bold; color: #4f46e5; }
+.more ul { margin: 6px 0 2px; padding-left: 1.2em; }
+.more li { margin: 4px 0; }
 .score { display: flex; justify-content: space-between; font-size: 12px; background: #f1f5f9; border-radius: 10px; padding: 8px 10px; }
 .score b { font-size: 16px; }
 .score .pass b { color: #16a34a; }

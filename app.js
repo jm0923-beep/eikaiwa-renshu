@@ -7,7 +7,7 @@
 
 const DEMO = /[?&]demo\b/.test(location.search);   // 確認用：キーなしで流れだけ動かす（点数はでたらめ）
 const STORE = 'eikaiwa.v2';
-const VERSION = '15（12/21）';   // 直したら index.html の ?v=（3つ）と sw.js の CACHE と一緒に上げる
+const VERSION = '16（12/21）';   // 直したら index.html の ?v=（3つ）と sw.js の CACHE と一緒に上げる
 
 // ───────── 小さな道具 ─────────
 const $ = (q) => document.querySelector(q);
@@ -492,8 +492,14 @@ function mergeAssess(segs, ref) {
     if (pa.ProsodyScore != null) { sc.pros += pa.ProsodyScore * k; sc.prosN += k; }
     for (const w of ws) {
       const p = w.PronunciationAssessment || {};
+      // アクセントの細かい結果（版16）：変な所で切れた・切るべき所で切れていない・声が平ら
+      const fb = (p.Feedback || {}).Prosody || {};
+      const be = (fb.Break || {}).ErrorTypes || [], ie = (fb.Intonation || {}).ErrorTypes || [];
       words.push({
         w: w.Word, acc: Math.round(p.AccuracyScore || 0), err: p.ErrorType || 'None',
+        brk: be.includes('UnexpectedBreak') ? 'unexpected' : be.includes('MissingBreak') ? 'missing' : '',
+        mono: ie.includes('Monotone'),
+        sy: (w.Syllables || []).map((s) => ({ g: s.Grapheme || '', s: s.Syllable || '', acc: Math.round((s.PronunciationAssessment || {}).AccuracyScore || 0) })),
         ph: (w.Phonemes || []).map((q) => ({
           p: q.Phoneme, acc: Math.round((q.PronunciationAssessment || {}).AccuracyScore || 0),
           alt: ((q.PronunciationAssessment || {}).NBestPhonemes || []).map((x) => x.Phoneme + ':' + x.Score).slice(0, 3),
@@ -609,7 +615,7 @@ function problems(r) {
     // 「何の音に聞こえたか」は、Azure の候補の1番目がお手本と違う音のとき
     const top = p && p.alt && p.alt[0] ? p.alt[0].split(':')[0] : '';
     probs.push({
-      w: w.w, score: w.acc, kind: p ? 'ph' : 'word', p,
+      w: w.w, score: w.acc, kind: p ? 'ph' : 'word', p, part: sylOf(w, p),
       heard: top && phKey(top) !== phKey(p.p) ? top : '',
       last: p && wi === ph.length - 1 && !VOWELS.has(phKey(p.p)),
     });
@@ -622,60 +628,118 @@ function problems(r) {
   }
   return out;
 }
-// おとな向け：いちばん弱い1〜2か所にしぼって、短く説明する
-function teacherComment(r, j) {
-  const pickd = problems(r).slice(0, j.pass ? 1 : 2);
+// 2つ以上の部分（音節）がある単語で、弱い音がどの部分か（「water」の「ter」）。分からなければ空
+function sylOf(w, p) {
+  const sy = (w.sy || []).filter((s) => s.g);
+  if (sy.length < 2) return '';
+  let best = null;
+  const key = p ? String(p.p).replace(/[ːˈˌ]/g, '') : '';
+  for (const s of sy) {
+    if (key && !String(s.s).replace(/[ːˈˌ]/g, '').includes(key)) continue;
+    if (!best || s.acc < best.acc) best = s;
+  }
+  return best && best.g.toLowerCase() !== String(w.w).toLowerCase() ? best.g : '';
+}
+// アクセントの説明（版16）。強く言う単語は「最後の大事な単語」（英語は文の最後の中身のある単語をいちばん強く言う）
+const FUNC = new Set(('a an the to of in on at for from with by and or but so i you he she it we they me him her us them my your his its our their ' +
+  'is am are was were be been do does did have has had can could will would shall should may might must this that these those please').split(' '));
+const WH = new Set(['what', 'where', 'when', 'who', 'why', 'how', 'which', 'whose']);
+function prosodyTips(r, en, kid, j) {
+  const out = [], ref = tokens(en), ws = r.words.slice(0, ref.length);   // words は、お手本の単語の順に並んでいる
+  let tone = '';   // 上がり下がりの説明は、いちばん大事なので先頭に置く
+  const clean = (t) => t.replace(/[^A-Za-z0-9']/g, '');
+  // 変な所で切れた（最初の単語の前は数えない）
+  const ub = ws.findIndex((w, i) => i > 0 && w.brk === 'unexpected');
+  if (ub > 0) out.push(kid ? `「${clean(ref[ub - 1])}」と「${clean(ref[ub])}」の間で止まらずに、つなげて言ってみよう。`
+    : `「${clean(ref[ub - 1])}」と「${clean(ref[ub])}」の間で切れています。止まらずに、ひと息でつなげて言いましょう。`);
+  // 「,」や「.」の所で間がない
+  const mb = ws.findIndex((w, i) => w.brk === 'missing' && i < ref.length - 1 && /[,.;:!?]$/.test(ref[i]));
+  if (mb >= 0) out.push(kid ? `「${clean(ref[mb])}」のあとで、ちょっとだけ休んでから続けよう。`
+    : `「${clean(ref[mb])}」のあと（「${ref[mb].slice(-1)}」の所）で、ほんの少し間をあけると自然です。`);
+  // 声の上がり下がり・強く言う所
+  const mono = ws.filter((w) => w.mono).length;
+  const prosWeak = r.pros != null && (r.pros < 60 || (j && j.prosLow));
+  if (mono || prosWeak || (r.pros == null && j && !j.pass && r.flu < 70)) {
+    const cw = ref.map(clean).filter((t) => t && !FUNC.has(t.toLowerCase()));
+    const key = cw.length ? cw[cw.length - 1] : clean(ref[ref.length - 1] || '');
+    const q = /\?\s*$/.test(en), up = q && !WH.has(clean(ref[0] || '').toLowerCase());
+    const small = ref.some((t) => FUNC.has(clean(t).toLowerCase()) && clean(t).toLowerCase() !== key.toLowerCase());
+    if (kid) {
+      tone = ((mono ? '声が平らに聞こえたよ。' : '') + `「${key}」を強く、高く言って、最後は${up ? '上げて「？」の感じで' : '下げて'}言ってみよう。`);
+    } else {
+      tone = ((mono ? 'お手本より声の高さの変化が少なく、平らに聞こえます。' : '') +
+        `いちばん強く言うのは「${key}」です。そこを強く・高く・少し長く言い、${up ? '質問なので文の最後は上げます' : q ? '疑問詞（What・Where など）で始まる質問は、最後を下げます' : '文の最後は下げて終わります'}。` +
+        (small ? 'to・a・the・you などの小さな単語は、弱く短く言うと英語らしくなります。' : ''));
+    }
+  }
+  return tone ? [tone, ...out] : out;
+}
+// おとな向け：いちばん弱い1〜2か所を吹き出しで説明し、ほかは「くわしく」にまとめる
+function teacherComment(r, j, en) {
+  const all = problems(r), pr = prosodyTips(r, en, false, j);
+  const pickd = all.slice(0, j.pass ? 1 : 2);
+  const where = (x) => `「${x.w}」${x.part ? `の「${x.part}」の所` : ''}`;
   const sayP = (x, withTip) => {
     if (x.kind === 'omit') return `「${x.w}」が聞こえませんでした。短い単語も飛ばさずに、ゆっくり言ってみましょう。`;
-    if (x.kind === 'word') return `「${x.w}」が少しずれています（${x.score}点）。単語を押して、ゆっくりのお手本をまねしてみましょう。`;
+    if (x.kind === 'word') return `${where(x)}が少しずれています（${x.score}点）。単語を押して、ゆっくりのお手本をまねしてみましょう。`;
     const t = PH[phKey(x.p.p)];
-    let s = x.heard ? `「${x.w}」の ${phName(x.p.p)} の音が、${phName(x.heard)} に近く聞こえました（${x.p.acc}点）。`
-      : `「${x.w}」の ${phName(x.p.p)} の音が弱いです（${x.p.acc}点）。`;
+    let s = x.heard ? `${where(x)}の ${phName(x.p.p)} の音が、${phName(x.heard)} に近く聞こえました（${x.p.acc}点）。`
+      : `${where(x)}の ${phName(x.p.p)} の音が弱いです（${x.p.acc}点）。`;
     if (withTip) s += t ? t.tip : 'お手本をゆっくり聞いて、口の形をまねしましょう。';
     if (x.last) s += '語尾の子音のあとに「ウ」「オ」を足さず、そこで止めます。';
     return s;
   };
-  let c;
+  let c, usedPr = 0;
+  const more = [];
   if (j.prosLow && !j.pass && r.pron >= j.L.pron && j.min >= j.L.word) {
-    c = `音は言えていますが、アクセント（${r.pros}点）がお手本と違います。強く言う所と上がり下がりを、お手本のとおりにまねしてみましょう。`;
+    c = `音は言えていますが、アクセント（${r.pros}点）がお手本と違います。` + (pr[0] || '強く言う所と上がり下がりを、お手本のとおりにまねしてみましょう。');
+    usedPr = 1;
   } else if (!pickd.length) {
     c = j.pass ? 'よくできました！ ' : '一つ一つの音は言えています。';
-    if (r.flu < 70) c += '単語ごとに区切らず、ひと息で続けて言うと、もっと自然になります。';
-    else if (r.pros != null && r.pros < 60) c += 'お手本の上がり下がりをまねすると、もっと自然になります。';
-    else if (j.prosLow) c += '強く言う所と上がり下がりを、お手本のとおりにまねしてみましょう。';
+    if (pr.length && !j.pass) { c += pr[0]; usedPr = 1; }
+    else if (r.flu < 70) c += '単語ごとに区切らず、ひと息で続けて言うと、もっと自然になります。';
+    else if (pr.length) { c += pr[0]; usedPr = 1; }
     else if (!j.pass) c += 'お手本と同じ速さで、はっきり言ってみましょう。';
   } else if (j.pass) {
     c = 'よくできました！ もっと良くするなら：' + sayP(pickd[0], true);
   } else {
     const tipAt = pickd.findIndex((x) => x.kind === 'ph');
     c = sayP(pickd[0], tipAt === 0) + (pickd[1] ? ' もう1つ：' + sayP(pickd[1], tipAt === 1) : '');
+    pickd.forEach((x, i) => {   // 吹き出しで出し方を言わなかった音は、「くわしく」で出し方を言う
+      const t = x.kind === 'ph' && i !== tipAt && PH[phKey(x.p.p)];
+      if (t) more.push(`${phName(x.p.p)} の音の出し方：${t.tip}`);
+    });
+    if (j.prosLow && pr.length) { c += ' アクセント：' + pr[0]; usedPr = 1; }
   }
-  return { comment: c, words: pickd.map((x) => x.w).filter(Boolean) };
+  more.push(...all.slice(pickd.length).map((x) => sayP(x, true)), ...pr.slice(usedPr));
+  return { comment: c, words: pickd.map((x) => x.w).filter(Boolean), more: more.slice(0, 6) };
 }
-// 子ども向け：直す所は1つだけ。点の数字は言わない
-function kidComment(r, j) {
-  const x = problems(r)[0];
-  let c;
+// 子ども向け：吹き出しで直す所は1つだけ。点の数字は言わない。ほかは「もっと教えて」を押したときだけ見せる
+function kidComment(r, j, en) {
+  const all = problems(r), x = all[0], pr = prosodyTips(r, en, true, j);
+  const sayK = (x) => {
+    const where = `「${x.w}」${x.part ? `の「${x.part}」の所` : ''}`;
+    if (x.kind === 'omit') return `「${x.w}」が聞こえなかったよ。飛ばさずに言ってみよう。`;
+    if (x.kind === 'word') return `${where}を、もう少しお手本に近づけよう。言葉を押すと、ゆっくり聞けるよ。`;
+    const t = PH[phKey(x.p.p)];
+    let s = x.heard ? `${where}の ${phName(x.p.p)} の音が、${phName(x.heard)} に近く聞こえたよ。` : `${where}の ${phName(x.p.p)} の音をがんばろう。`;
+    s += t ? t.kid : 'お手本をゆっくり聞いて、口の形をまねしよう。';
+    if (x.last) s += '最後に「ウ」や「オ」を付けないで止めよう。';
+    return s;
+  };
+  let c, usedPr = 0;
   if (j.prosLow && !j.pass && r.pron >= j.L.pron && j.min >= j.L.word) {
-    c = '音はよく言えているよ。お手本の声の、強く言う所と上がり下がりをまねしてみよう。';
+    c = '音はよく言えているよ。' + (pr[0] || 'お手本の声の、強く言う所と上がり下がりをまねしてみよう。'); usedPr = 1;
   } else if (!x) {
     if (j.pass) c = pick(['とても上手に言えたよ！', 'お手本にそっくりだったよ！', 'はっきり聞こえたよ！']);
-    else if (j.prosLow) c = 'お手本の声の、強く言う所と上がり下がりをまねしてみよう。';
+    else if (pr.length) { c = pr[0]; usedPr = 1; }
     else if (r.completeness < 100) c = '全部の言葉を、飛ばさずに言えるかな？ もう一度言ってみよう。';
     else c = 'もう少し大きな声で、お手本と同じように言ってみよう。';
   } else {
-    let s;
-    if (x.kind === 'omit') s = `「${x.w}」が聞こえなかったよ。飛ばさずに言ってみよう。`;
-    else if (x.kind === 'word') s = `「${x.w}」を、もう少しお手本に近づけよう。言葉を押すと、ゆっくり聞けるよ。`;
-    else {
-      const t = PH[phKey(x.p.p)];
-      s = x.heard ? `「${x.w}」の ${phName(x.p.p)} の音が、${phName(x.heard)} に近く聞こえたよ。` : `「${x.w}」の ${phName(x.p.p)} の音をがんばろう。`;
-      s += t ? t.kid : 'お手本をゆっくり聞いて、口の形をまねしよう。';
-      if (x.last) s += '最後に「ウ」や「オ」を付けないで止めよう。';
-    }
-    c = j.pass ? '上手！ もっと良くするなら：' + s : s;
+    c = j.pass ? '上手！ もっと良くするなら：' + sayK(x) : sayK(x);
   }
-  return { comment: c, words: x ? [x.w] : [] };
+  const more = [...all.slice(1).map(sayK), ...pr.slice(usedPr)].slice(0, 4);
+  return { comment: c, words: x ? [x.w] : [], more };
 }
 const PRAISE = { 3: ['かんぺき！', 'すごすぎる！', 'ネイティブみたい！'], 2: ['すごい！', '上手！', 'ばっちり！'], 1: ['言えたね！', 'いいね！', 'その調子！'] };
 
@@ -837,6 +901,7 @@ function cardBody(st, c, p, compact) {
       : `<div class="praise oshii">${st.tries >= 2 ? 'もう少し！' : 'おしい！'}</div>`}
     ${score}
     <div class="bub"><span class="f">🦉</span><span>${st.comment ? esc(st.comment) : '…'}</span></div>
+    ${st.more && st.more.length ? `<details class="more"><summary>${p.kid ? 'もっと教えて' : 'くわしく'}（あと${st.more.length}つ）</summary><ul>${st.more.map((m) => `<li>${esc(m)}</li>`).join('')}</ul></details>` : ''}
     <div class="row">${worst.map((w) => `<button class="btn sub" data-say="${esc(w)}" data-slow="1">🐢 ${esc(w)} だけ</button>`).join('')}
       <button class="btn sub" data-act="mine">▶ 自分の声</button><button class="btn sub" data-act="play">🔊 お手本</button></div>
     <div class="spacer"></div>
@@ -1223,7 +1288,7 @@ async function scoreIt(rec) {
   const t = target(); if (!t) return;
   const st = t.st, c = t.c, p = me();
   const back = st.stage === 'think' ? 'think' : 'model';   // 測れなかったときに戻す所（おさらいで答えを見せてしまわない）
-  Object.assign(st, { stage: 'result', res: null, judge: null, comment: '', focus: null, mine: rec.buf });
+  Object.assign(st, { stage: 'result', res: null, judge: null, comment: '', more: [], focus: null, mine: rec.buf });
   render();
   let r;
   try { r = await assess(rec.pcm, c.en); } catch (e) { toast(e.message, 6000); if (target() && target().st === st) { st.stage = back; render(); } return; }
@@ -1237,8 +1302,8 @@ async function scoreIt(rec) {
       st.praise = pick(PRAISE[j.stars]);
       if (!st.passed) { st.passed = true; st.stars = j.stars; addStars(p, j.stars); V.stats.stars += j.stars; save(); }
     }
-    const cm = p.kid ? kidComment(r, j) : teacherComment(r, j);
-    st.comment = cm.comment;
+    const cm = p.kid ? kidComment(r, j, c.en) : teacherComment(r, j, c.en);
+    st.comment = cm.comment; st.more = cm.more || [];
     st.focus = cm.words.filter((w) => tokens(c.en).some((x) => norm(x) === norm(w)));
   }
   render();
@@ -1269,13 +1334,16 @@ async function demoAssess(ref) {
   await sleep(500);
   if (demoEmpty) return { words: [], heard: '', acc: 0, flu: 0, completeness: 0, pros: 0, pron: 0, empty: true };
   // 最後の単語だけ点を低めにし、音ごとの点（R が L に聞こえた）も付けて、説明の流れを試せるようにする
-  const n = tokens(ref).length;
+  // アクセントも半分の回は低くし、声が平ら・2つ目の単語の前で切れた、を付ける（版16）
+  const n = tokens(ref).length, flat = Math.random() < 0.5, pros = flat ? 40 + Math.round(Math.random() * 20) : 80;
   const words = tokens(ref).map((t, i) => {
     const last = i === n - 1, acc = last ? 35 + Math.round(Math.random() * 60) : 75 + Math.round(Math.random() * 25);
-    return { w: t.replace(/[^A-Za-z0-9']/g, ''), acc, err: 'None', ph: last ? [{ p: 'ɹ', acc: acc - 10, alt: ['l:70', 'ɹ:' + (acc - 10)] }, { p: 'z', acc: 90, alt: [] }] : [] };
+    const w = t.replace(/[^A-Za-z0-9']/g, '');
+    const sy = last && w.length > 3 ? [{ g: w.slice(0, 2), s: 'x', acc: 90 }, { g: w.slice(2), s: 'ɹz', acc: acc - 10 }] : [];
+    return { w, acc, err: 'None', brk: flat && i === 1 ? 'unexpected' : '', mono: flat, sy, ph: last ? [{ p: 'ɹ', acc: acc - 10, alt: ['l:70', 'ɹ:' + (acc - 10)] }, { p: 'z', acc: 90, alt: [] }] : [] };
   });
   const acc = words.reduce((a, w) => a + w.acc, 0) / words.length;
-  return { words, heard: ref, acc: Math.round(acc), flu: 85, completeness: 100, pros: 80, pron: Math.round(acc * 0.55 + 80 * 0.15 + 85 * 0.1 + 20), empty: false };
+  return { words, heard: ref, acc: Math.round(acc), flu: 85, completeness: 100, pros, pron: Math.round(acc * 0.55 + pros * 0.15 + 85 * 0.1 + 20), empty: false };
 }
 
 // ───────── 電波がなくても開けるように（サービスワーカー） ─────────
