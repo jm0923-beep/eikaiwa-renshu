@@ -7,7 +7,7 @@
 
 const DEMO = /[?&]demo\b/.test(location.search);   // 確認用：キーなしで流れだけ動かす（点数はでたらめ）
 const STORE = 'eikaiwa.v2';
-const VERSION = '16（12/21）';   // 直したら index.html の ?v=（3つ）と sw.js の CACHE と一緒に上げる
+const VERSION = '17（12/21）';   // 直したら index.html の ?v=（3つ）と sw.js の CACHE と一緒に上げる
 
 // ───────── 小さな道具 ─────────
 const $ = (q) => document.querySelector(q);
@@ -896,6 +896,8 @@ function cardBody(st, c, p, compact) {
   const worst = (st.focus && st.focus.length ? st.focus : worstWords(r)).slice(0, 1);
   const score = p.kid ? '' : `<div class="score"><span class="${j.pass ? 'pass' : 'fail'}">発音 <b>${r.pron}</b></span><span>流れ <b>${r.flu}</b></span>${r.pros != null ? `<span class="${j.prosLow ? 'fail' : ''}">アクセント <b>${r.pros}</b></span>` : ''}<span>合格 <b>${j.L.pron}</b></span></div>`;
   const giveUp = st.tries >= 3;
+  // 「次へ」は2種類：合格した（緑の大きいボタン）／合格しないまま飛ばす（明日もう一度出る。3回までは小さい文字、3回言えなければ大きく）
+  const skipLabel = `とばして次へ${compact ? '' : '（明日もう一度出るよ）'}`;
   return `<div class="words">${words}</div>
     ${j.pass ? `<div class="stars">${'⭐'.repeat(j.stars)}<span class="dim">${'⭐'.repeat(3 - j.stars)}</span></div><div class="praise">${esc(st.praise || '')}</div>`
       : `<div class="praise oshii">${st.tries >= 2 ? 'もう少し！' : 'おしい！'}</div>`}
@@ -905,8 +907,8 @@ function cardBody(st, c, p, compact) {
     <div class="row">${worst.map((w) => `<button class="btn sub" data-say="${esc(w)}" data-slow="1">🐢 ${esc(w)} だけ</button>`).join('')}
       <button class="btn sub" data-act="mine">▶ 自分の声</button><button class="btn sub" data-act="play">🔊 お手本</button></div>
     <div class="spacer"></div>
-    ${j.pass ? `<button class="btn green" data-act="next">次へ ▶</button><button class="link" data-act="again">もう一回言ってみる</button>`
-      : `${micBtn('🎤を押すと、もう一度聞くよ')}${st.passed ? '<button class="btn green" data-act="next">次へ ▶</button>' : giveUp ? `<button class="btn sub" data-act="next">次へ進む${compact ? '' : '（明日もう一度出るよ）'}</button>` : '<button class="link" data-act="next">次へ進む</button>'}`}`;
+    ${j.pass ? `<button class="btn green" data-act="next">⭕ 合格！ 次へ ▶</button><button class="link" data-act="again">もう一回言ってみる</button>`
+      : `${micBtn('🎤を押すと、もう一度聞くよ')}${st.passed ? '<button class="btn green" data-act="next">⭕ さっき合格したので次へ ▶</button>' : giveUp ? `<button class="btn sub" data-act="next">${skipLabel}</button>` : `<button class="link" data-act="next">${skipLabel}</button>`}`}`;
 }
 // お手本の英文の単語に、測った点で色をつける
 function alignWords(en, words) {
