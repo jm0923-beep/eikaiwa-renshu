@@ -7,7 +7,7 @@
 
 const DEMO = /[?&]demo\b/.test(location.search);   // 確認用：キーなしで流れだけ動かす（点数はでたらめ）
 const STORE = 'eikaiwa.v2';
-const VERSION = '13（12/21）';   // 直したら index.html の ?v=（3つ）と sw.js の CACHE と一緒に上げる
+const VERSION = '14（12/21）';   // 直したら index.html の ?v=（3つ）と sw.js の CACHE と一緒に上げる
 
 // ───────── 小さな道具 ─────────
 const $ = (q) => document.querySelector(q);
@@ -70,11 +70,12 @@ const me = () => S.people.find((p) => p.id === S.settings.cur);
 // iPhone で、使わない間に記録が消されないように頼む（ホーム画面のアイコンから使えば、ふつうは消されない）
 try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) { /* できなくても動く */ }
 
-// 判定の厳しさ：合格の決まり（全体の発音の点・いちばん低い単語の点）。子どもの声は点が低く出やすいので、やさしいを基本にする
+// 判定の厳しさ：合格の決まり（全体の発音の点・いちばん低い単語の点・アクセント（強弱と上がり下がり）の点）。子どもの声は点が低く出やすいので、やさしいを基本にする
+// 12/21（版14）ユーザーの希望で、発音とアクセントの判定を少し厳しくした（前は 50/20・65/40・80/60、アクセントは見ていなかった）
 const LEVELS = {
-  easy:   { name: 'やさしい', pron: 50, word: 20 },
-  normal: { name: 'ふつう',   pron: 65, word: 40 },
-  strict: { name: 'きびしい', pron: 80, word: 60 },
+  easy:   { name: 'やさしい', pron: 58, word: 30, pros: 45 },
+  normal: { name: 'ふつう',   pron: 72, word: 50, pros: 60 },
+  strict: { name: 'きびしい', pron: 85, word: 65, pros: 72 },
 };
 const VOICES = [
   ['en-US-JennyNeural', 'アメリカの女性'], ['en-US-GuyNeural', 'アメリカの男性'], ['en-US-AnaNeural', 'アメリカの子ども'],
@@ -507,10 +508,13 @@ function mergeAssess(segs, ref) {
   const okN = words.filter((w) => w.err !== 'Insertion' && w.err !== 'Omission').length;
   const completeness = refN ? Math.round(100 * Math.min(refN, okN) / refN) : 0;
   const acc = sc.n ? sc.acc / sc.n : 0, flu = sc.n ? sc.flu / sc.n : 0;
-  const pron = Math.round(segs.length ? acc * 0.6 + flu * 0.2 + completeness * 0.2 : 0);
+  const pros = sc.prosN ? sc.pros / sc.prosN : null;
+  // 発音の点：音の正確さを重く、アクセントの点があればそれも入れる（版14。前は 正確さ0.6・流れ0.2・言えた割合0.2）
+  const pron = Math.round(!segs.length ? 0 : pros != null ? acc * 0.55 + pros * 0.15 + flu * 0.1 + completeness * 0.2
+    : acc * 0.65 + flu * 0.15 + completeness * 0.2);
   return {
     words, heard: heard.join(' ').trim(), acc: Math.round(acc), flu: Math.round(flu), completeness,
-    pros: sc.prosN ? Math.round(sc.pros / sc.prosN) : null, pron, empty: !segs.length,
+    pros: pros != null ? Math.round(pros) : null, pron, empty: !segs.length,
   };
 }
 // お手本の単語の順に、聞こえた単語を当てはめる（見つからない単語は Omission）。画面の色づけ（alignWords）と同じ当てはめ方
@@ -535,9 +539,10 @@ function judge(r, p) {
   if (r.empty) return { pass: false, min: 0, L, stars: 0 };
   const ws = r.words.filter((w) => w.err !== 'Insertion');
   const min = ws.length ? Math.min(...ws.map((w) => (w.err === 'Omission' ? 0 : w.acc))) : 0;
-  const pass = r.pron >= L.pron && min >= L.word;
+  const prosLow = r.pros != null && r.pros < L.pros;   // アクセントの点が取れなかったとき（古い部品などで無いときは見ない）
+  const pass = r.pron >= L.pron && min >= L.word && !prosLow;
   const stars = !pass ? 0 : (r.pron >= Math.min(90, L.pron + 30) ? 3 : r.pron >= L.pron + 15 ? 2 : 1);
-  return { pass, min, L, stars };
+  return { pass, min, L, stars, prosLow };
 }
 
 // ───────── 先生の説明（Azure が測った音ごとの点から、決まった説明を出す） ─────────
@@ -631,10 +636,13 @@ function teacherComment(r, j) {
     return s;
   };
   let c;
-  if (!pickd.length) {
+  if (j.prosLow && !j.pass && r.pron >= j.L.pron && j.min >= j.L.word) {
+    c = `音は言えていますが、アクセント（${r.pros}点）がお手本と違います。強く言う所と上がり下がりを、お手本のとおりにまねしてみましょう。`;
+  } else if (!pickd.length) {
     c = j.pass ? 'よくできました！ ' : '一つ一つの音は言えています。';
     if (r.flu < 70) c += '単語ごとに区切らず、ひと息で続けて言うと、もっと自然になります。';
     else if (r.pros != null && r.pros < 60) c += 'お手本の上がり下がりをまねすると、もっと自然になります。';
+    else if (j.prosLow) c += '強く言う所と上がり下がりを、お手本のとおりにまねしてみましょう。';
     else if (!j.pass) c += 'お手本と同じ速さで、はっきり言ってみましょう。';
   } else if (j.pass) {
     c = 'よくできました！ もっと良くするなら：' + sayP(pickd[0], true);
@@ -648,8 +656,11 @@ function teacherComment(r, j) {
 function kidComment(r, j) {
   const x = problems(r)[0];
   let c;
-  if (!x) {
+  if (j.prosLow && !j.pass && r.pron >= j.L.pron && j.min >= j.L.word) {
+    c = '音はよく言えているよ。お手本の声の、強く言う所と上がり下がりをまねしてみよう。';
+  } else if (!x) {
     if (j.pass) c = pick(['とても上手に言えたよ！', 'お手本にそっくりだったよ！', 'はっきり聞こえたよ！']);
+    else if (j.prosLow) c = 'お手本の声の、強く言う所と上がり下がりをまねしてみよう。';
     else if (r.completeness < 100) c = '全部の言葉を、飛ばさずに言えるかな？ もう一度言ってみよう。';
     else c = 'もう少し大きな声で、お手本と同じように言ってみよう。';
   } else {
@@ -819,7 +830,7 @@ function cardBody(st, c, p, compact) {
   if (!r) return `<div class="spacer"></div><div class="note big">採点しているよ…</div><div class="spacer"></div>`;
   const words = alignWords(c.en, r.words);
   const worst = (st.focus && st.focus.length ? st.focus : worstWords(r)).slice(0, 1);
-  const score = p.kid ? '' : `<div class="score"><span class="${j.pass ? 'pass' : 'fail'}">発音 <b>${r.pron}</b></span><span>流れ <b>${r.flu}</b></span><span>合格 <b>${j.L.pron}</b></span></div>`;
+  const score = p.kid ? '' : `<div class="score"><span class="${j.pass ? 'pass' : 'fail'}">発音 <b>${r.pron}</b></span><span>流れ <b>${r.flu}</b></span>${r.pros != null ? `<span class="${j.prosLow ? 'fail' : ''}">アクセント <b>${r.pros}</b></span>` : ''}<span>合格 <b>${j.L.pron}</b></span></div>`;
   const giveUp = st.tries >= 3;
   return `<div class="words">${words}</div>
     ${j.pass ? `<div class="stars">${'⭐'.repeat(j.stars)}<span class="dim">${'⭐'.repeat(3 - j.stars)}</span></div><div class="praise">${esc(st.praise || '')}</div>`
@@ -1268,7 +1279,7 @@ async function demoAssess(ref) {
     return { w: t.replace(/[^A-Za-z0-9']/g, ''), acc, err: 'None', ph: last ? [{ p: 'ɹ', acc: acc - 10, alt: ['l:70', 'ɹ:' + (acc - 10)] }, { p: 'z', acc: 90, alt: [] }] : [] };
   });
   const acc = words.reduce((a, w) => a + w.acc, 0) / words.length;
-  return { words, heard: ref, acc: Math.round(acc), flu: 85, completeness: 100, pros: 80, pron: Math.round(acc * 0.6 + 85 * 0.2 + 20), empty: false };
+  return { words, heard: ref, acc: Math.round(acc), flu: 85, completeness: 100, pros: 80, pron: Math.round(acc * 0.55 + 80 * 0.15 + 85 * 0.1 + 20), empty: false };
 }
 
 // ───────── 電波がなくても開けるように（サービスワーカー） ─────────
