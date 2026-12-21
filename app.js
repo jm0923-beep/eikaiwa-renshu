@@ -7,7 +7,7 @@
 
 const DEMO = /[?&]demo\b/.test(location.search);   // 確認用：キーなしで流れだけ動かす（点数はでたらめ）
 const STORE = 'eikaiwa.v2';
-const VERSION = '24（12/21）';   // 直したら index.html の ?v=（3つ）と sw.js の CACHE と一緒に上げる
+const VERSION = '25（12/21）';   // 直したら index.html の ?v=（3つ）と sw.js の CACHE と一緒に上げる
 
 // ───────── 小さな道具 ─────────
 const $ = (q) => document.querySelector(q);
@@ -959,7 +959,7 @@ function cardBody(st, c, p, compact) {
     <div class="row">${worst.map((w) => `<button class="btn sub" data-say="${esc(w)}" data-slow="1">🐢 ${esc(w)} だけ</button>`).join('')}
       <button class="btn sub" data-act="mine">▶ 自分の声</button><button class="btn sub" data-act="play">🔊 お手本</button></div>
     <div class="spacer"></div>
-    ${j.pass ? '<button class="link" data-act="again">もう一回言ってみる</button>' : micBtn('🎤を押すと、もう一度聞くよ')}${nextBtn(st, j, compact)}`;
+    ${askBub(st)}${j.pass ? micBtn('もう一回言うときは、🎤を押してね') + '<button class="link" data-act="again">もう一回言ってみる</button>' : micBtn('🎤を押すと、もう一度聞くよ')}${nextBtn(st, j, compact)}`;
 }
 // 「次へ」：合格したかどうかに関係なく、どの画面にも同じ大きさで出す（12/21 ユーザー・版22。前は採点のあとだけ、合格しないと小さい文字）
 // 合格していれば緑で「合格！」、まだなら「明日もう一度出るよ」と添える（やりとりの中では添えない）
@@ -1216,7 +1216,8 @@ async function act(a, el) {
         break;
       }
       case 'mine': { const t = target(); if (t && t.st.mine) A.play(t.st.mine); break; }
-      case 'again': { const t = target(); Object.assign(t.st, { stage: 'model', res: null, ask: null, miss: 0 }); render(); break; }
+      // 版25（12/21 ユーザー）：前は前の画面に戻ってから 🎤 を待ったので、もう一度 🎤 を押す二度手間だった。この画面のまま、すぐ聞く
+      case 'again': { const t = target(); if (!t) break; if (!hasAzure()) { toast('発音の判定には Azure のキーが要ります（おとなの設定）'); break; } Object.assign(t.st, { ask: null, miss: 0 }); render(); autoListen(); break; }
       case 'next': nextStep(); break;
       case 'lplay': say(cardFor(p, CARD[it.cid]).en, { voice: it.voice }); break;
       case 'lslow': say(cardFor(p, CARD[it.cid]).en, { voice: it.voice, slow: true }); break;
@@ -1364,12 +1365,15 @@ async function scoreIt(rec) {
   const t = target(); if (!t) return;
   const st = t.st, c = t.c, p = me();
   const back = st.stage === 'think' ? 'think' : 'model';   // 測れなかったときに戻す所（おさらいで答えを見せてしまわない）
+  // 結果の画面から言い直して測れなかったときは、前の結果の画面のまま知らせる（版25。前の画面へ切りかえない）
+  const prev = st.stage === 'result' && st.res ? { res: st.res, judge: st.judge, comment: st.comment, more: st.more, focus: st.focus, mine: st.mine, praise: st.praise } : null;
+  const undo = () => { if (prev) Object.assign(st, { stage: 'result' }, prev); else Object.assign(st, { stage: back, res: null }); };
   Object.assign(st, { stage: 'result', res: null, judge: null, comment: '', more: [], focus: null, mine: rec.buf });
   render();
   let r;
-  try { r = await assess(rec.pcm, c.en); } catch (e) { toast(e.message, 6000); if (target() && target().st === st) { st.stage = back; render(); } return; }
+  try { r = await assess(rec.pcm, c.en); } catch (e) { toast(e.message, 6000); if (target() && target().st === st) { undo(); render(); } return; }
   if (!target() || target().st !== st) return;   // その間にほかの画面へ行った
-  if (r.empty) { Object.assign(st, { stage: back, res: null }); missed('empty'); return; }   // 声はしたが、英語として聞き取れなかった
+  if (r.empty) { undo(); missed('empty'); return; }   // 声はしたが、英語として聞き取れなかった
   const j = judge(r, p);
   st.res = r; st.judge = j; st.miss = 0;
   {
