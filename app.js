@@ -7,7 +7,7 @@
 
 const DEMO = /[?&]demo\b/.test(location.search);   // 確認用：キーなしで流れだけ動かす（点数はでたらめ）
 const STORE = 'eikaiwa.v2';
-const VERSION = '19（12/21）';   // 直したら index.html の ?v=（3つ）と sw.js の CACHE と一緒に上げる
+const VERSION = '20（12/21）';   // 直したら index.html の ?v=（3つ）と sw.js の CACHE と一緒に上げる
 
 // ───────── 小さな道具 ─────────
 const $ = (q) => document.querySelector(q);
@@ -872,7 +872,7 @@ function arrive() {
   if (it.type === 'new' || it.type === 'review') {
     Object.assign(it, freshState(it.stage ? {} : { stage: it.type === 'new' ? 'model' : 'think' }));
     render();
-    if (it.type === 'review') autoListen();   // 新しい言葉は、意味を読んでから 🔊 を押してもらう（お手本は押したときだけ鳴らす）
+    // 版20：マイクは自動で入れない。発音は自分のタイミングで 🎤 を押してから（12/21 ユーザー「せかされているよう。説明をゆっくり見られない」）
   } else if (it.type === 'listen') {
     render(); say(cardFor(p, CARD[it.cid]).en, { voice: it.voice });
   } else if (it.type === 'talk') {
@@ -904,11 +904,11 @@ const maskEn = (en) => en.replace(/[A-Za-z']+/g, (w) => w[0] + w.slice(1).replac
 const micBtn = (label) => `<button class="mic" data-mic data-label="${esc(label)}">🎤</button><div class="note">${label}</div>`;
 // 聞き取れなかったときなどの、ふくろうの促し
 const ASK = {
-  sorry: '聞き取れなかったよ。合図（ピッ）のあとで、もう一度言ってね。',
-  silent: '声が聞こえなかったよ。合図（ピッ）のあとで言ってね。',
+  sorry: '聞き取れなかったよ。🎤を押して、合図（ピッ）のあとで、もう一度言ってね。',
+  silent: '声が聞こえなかったよ。🎤を押して、合図（ピッ）のあとで言ってね。',
   stop: '聞き取れなかったよ。マイクの近くで、少し大きな声で言ってみてね。🎤を押すと、もう一度聞くよ。',
   think: '思い出せたら、🎤を押して言ってね。💡ヒントや🔊答えを聞いてもいいよ。',
-  tap: '🎤を押すと、合図のあとで聞くよ。',
+  tap: 'マイクの準備ができなかったよ。もう一度🎤を押してね。',
 };
 const askBub = (st) => (st.ask && ASK[st.ask] ? `<div class="bub"><span class="f">🦉</span><span>${ASK[st.ask]}</span></div>` : '');
 
@@ -932,7 +932,7 @@ function cardBody(st, c, p, compact) {
       ${tools}
       ${c.tip ? `<div class="tip">💡 ${esc(c.tip)}</div>` : ''}
       ${compact ? '' : '<div class="spacer"></div>'}
-      ${askBub(st)}${micBtn('意味が分かったら🔊を押してね。お手本のあとで合図が出るよ')}`;
+      ${askBub(st)}${micBtn('言えそうなら、🎤を押して言ってね')}`;
   }
   // 判定
   const r = st.res, j = st.judge;
@@ -1025,7 +1025,7 @@ function talkArrive() {
   const step = COURSE.find((s) => s.id === it.sid);
   const l = talkLines(p, step)[it.pos];
   if (l && l.role === 't') say(l.en, { voice: step.partner });
-  else if (l) autoListen();   // 自分の番：合図を出して待つ
+  // 自分の番：🎤 を押すのを待つ（版20。自動では聞かない）
 }
 
 // ── 終わり ──
@@ -1194,17 +1194,16 @@ async function act(a, el) {
       case 'saveVoices': await saveVoices(p); break;
       // 練習
       case 'quit': if (V.stats.did) go({ name: 'end', stats: V.stats }); else go({ name: 'home' }); break;
-      case 'hint': { const t = target(); t.st.hint = 1; t.st.ask = null; render(); autoListen(); break; }
-      case 'reveal': { const t = target(); Object.assign(t.st, { stage: 'model', revealed: true, ask: null, miss: 0 }); render(); sayThenListen(t.c.en); break; }
-      case 'kana': target().st.kana = true; render(); autoListen(); break;
+      case 'hint': { const t = target(); t.st.hint = 1; t.st.ask = null; render(); break; }
+      case 'reveal': { const t = target(); Object.assign(t.st, { stage: 'model', revealed: true, ask: null, miss: 0 }); render(); say(t.c.en); break; }
+      case 'kana': target().st.kana = true; render(); break;
       case 'play': case 'slow': {
         const t = target();
-        if (t.st.stage === 'result' && t.st.judge && t.st.judge.pass) say(t.c.en, { slow: a === 'slow' });   // 言えたあとは、聞くだけ
-        else sayThenListen(t.c.en, { slow: a === 'slow' });
+        say(t.c.en, { slow: a === 'slow' });   // 版20：聞くだけ。言うときは 🎤 を押す
         break;
       }
       case 'mine': { const t = target(); if (t && t.st.mine) A.play(t.st.mine); break; }
-      case 'again': { const t = target(); Object.assign(t.st, { stage: 'model', res: null, ask: null, miss: 0 }); render(); sayThenListen(t.c.en); break; }
+      case 'again': { const t = target(); Object.assign(t.st, { stage: 'model', res: null, ask: null, miss: 0 }); render(); break; }
       case 'next': nextStep(); break;
       case 'lplay': say(cardFor(p, CARD[it.cid]).en, { voice: it.voice }); break;
       case 'lslow': say(cardFor(p, CARD[it.cid]).en, { voice: it.voice, slow: true }); break;
@@ -1261,22 +1260,17 @@ async function saveVoices(p) {
   toast(bad ? `${list.length - bad}個の声を保存しました。${bad}個は作れなかったので、あとでもう一度押してください` : `${list.length}個の声を保存しました。電波がなくても鳴らせます`, 6000);
 }
 
-// ───────── 合図で聞く（マイクのボタンを押さなくても話せる） ─────────
-// 流れ：⏳ 準備中（マイクを開く）→ ピッ・🔴 どうぞ → 話し始めると 👂 → 静かになったら自動で止めて採点
-// 聞き取れないとき：「Sorry? One more time, please.」と言って、もう一度合図を出す（2回まで。3回目は止めて 🎤 を待つ）
-// 考える所（おさらい）で何も言わなかったときは急かさず、🎤・ヒント・答えを待つ
+// ───────── 🎤 をワンタップで聞く ─────────
+// 版20（12/21 ユーザー）：マイクは自動では入れない。「せかされているよう。説明をゆっくり見られない。こちらのタイミングで発音したい」。
+// 押しっぱなしでなく、🎤 を1回押すと聞き始める。
+// 流れ：🎤 を押す → ⏳ 準備中（マイクを開く）→ ピッ・🔴 どうぞ → 話し始めると 👂 → 静かになったら自動で止めて採点（もう一度押しても止まる）
+// 聞き取れないとき：「Sorry? One more time, please.」と言って、🎤 を押すのを待つ（自動でもう一度は聞かない）
 const LS = { tok: 0, st: null, phase: null };   // phase：'prep' 準備中／'go' どうぞ／'hear' 聞いている／null
 // いまの「聞く」をやめる。新しい番号を返す（その番号のまま進んだ流れだけが続けてよい）
 function stopListen() {
   LS.tok++;
   if (LS.phase) { LS.phase = null; LS.st = null; A.endListen('cancel'); paintMic(); }
   return LS.tok;
-}
-// 声を鳴らしてから、合図を出して聞く（途中でほかの操作をしたら、聞かない）
-async function sayThenListen(text, opt) {
-  const tok = stopListen();
-  await say(text, opt);
-  if (tok === LS.tok) autoListen(tok);
 }
 async function autoListen(tok = stopListen()) {
   const t = target(); if (!t || !hasAzure()) return;
@@ -1291,7 +1285,7 @@ async function autoListen(tok = stopListen()) {
     return;
   }
   if (!live()) { if (!LS.phase) A.release(); return; }
-  // 押さずに始めたとき、iPhone では音の仕組みが止まったままのことがある。そのときは 🎤 を押してもらう（押せば動く）
+  // iPhone で音の仕組みが止まったままのときは、もう一度 🎤 を押してもらう（押せば動く）
   if (!DEMO && A.ctx.state !== 'running') { LS.phase = null; LS.st = null; A.release(); st.ask = 'tap'; render(); return; }
   LS.phase = 'go'; paintMic(); A.beep();
   const r = await A.listen({ wait: st.stage === 'think' ? 15 : 7, onSpeech: () => { if (live()) { LS.phase = 'hear'; paintMic(); } } });
@@ -1303,27 +1297,20 @@ async function autoListen(tok = stopListen()) {
   st.ask = null;
   await scoreIt(r.rec);
 }
-// 聞き取れなかったとき：促して、もう一度合図を出す
+// 聞き取れなかったとき：知らせて、🎤 を押すのを待つ（版20。自動でもう一度は聞かない）
 function missed(kind) {
   const t = target(); if (!t) return;
   const st = t.st;
-  if (kind === 'silent' && st.stage === 'think') { st.ask = 'think'; render(); return; }   // 考えている途中は急かさない
-  if (kind === 'silent' && st.stage === 'result') { render(); return; }   // 説明を読んでいるのかもしれない。🎤 を待つ
   st.miss = (st.miss || 0) + 1;
-  if (st.miss > 2) { st.ask = 'stop'; render(); return; }
-  st.ask = kind === 'empty' ? 'sorry' : 'silent'; render();
-  if (kind === 'empty') sayThenListen('Sorry? One more time, please.');
-  else autoListen();   // 声が聞こえなかった：もう一度合図を出す（お手本は押したときだけ鳴らす）
+  st.ask = st.miss > 2 ? 'stop' : kind === 'empty' ? 'sorry' : 'silent'; render();
+  if (kind === 'empty' && st.miss <= 2) say('Sorry? One more time, please.');
 }
 // マイクのボタンの見た目を、いまの「聞く」の様子に合わせる
 function paintMic() {
   const b = $('[data-mic]'); if (!b) return;
   const t = target(), ph = t && LS.st === t.st ? LS.phase : null, note = b.nextElementSibling;
-  // 聞いていないときは灰色、準備中は黄色、聞いているときだけ赤（版19：いつも赤くて、入っているか分からなかった）
   b.classList.toggle('on', ph === 'go' || ph === 'hear');
   b.classList.toggle('go', ph === 'go');
-  b.classList.toggle('prep', ph === 'prep');
-  b.classList.toggle('tap', !ph && !!t && t.st.ask === 'tap');
   b.textContent = ph === 'prep' ? '⏳' : ph === 'hear' ? '👂' : '🎤';
   if (note) note.textContent = ph === 'prep' ? '準備中…' : ph === 'go' ? '🔴 どうぞ、言ってね' : ph === 'hear' ? '聞いているよ…（言い終わったら押してもいいよ）' : b.dataset.label;
 }
