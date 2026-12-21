@@ -7,7 +7,7 @@
 
 const DEMO = /[?&]demo\b/.test(location.search);   // 確認用：キーなしで流れだけ動かす（点数はでたらめ）
 const STORE = 'eikaiwa.v2';
-const VERSION = '12（12/21）';   // 直したら index.html の ?v=（3つ）と sw.js の CACHE と一緒に上げる
+const VERSION = '13（12/21）';   // 直したら index.html の ?v=（3つ）と sw.js の CACHE と一緒に上げる
 
 // ───────── 小さな道具 ─────────
 const $ = (q) => document.querySelector(q);
@@ -186,8 +186,9 @@ function markDay(p) { const t = today(); p.days[t] = p.days[t] || { stars: 0, n:
 // iPhone でお手本の声が出ないことがあった（12/21 直した）。原因と手当て（マナーモードで鳴らないのは、そのままでよい。12/21 ユーザー）：
 //  ・マイクを開いたままだと通話の形になり、声がとても小さくなる → 録り終えたらすぐマイクを手放す
 //  ・音の仕組みが interrupted（中断）のまま戻らない → running でなければ、押したときに起こし直す
+// 録音は版13から「合図（ピッ）のあと、話し始めを待って、静かになったら自動で止める」形（listen）。マイクのボタンは押さなくてよい
 const A = {
-  ctx: null, stream: null, nodes: null, chunks: [], rec: false, cur: null, seq: 0,
+  ctx: null, stream: null, micP: null, nodes: null, chunks: [], rec: false, cur: null, seq: 0, lsEnd: null,
   unlock() {
     if (!this.ctx || this.ctx.state === 'closed') this.ctx = new (window.AudioContext || window.webkitAudioContext)();
     if (this.ctx.state !== 'running') { try { const r = this.ctx.resume(); if (r && r.catch) r.catch(() => {}); } catch (e) { /* 次に押したとき */ } }
@@ -215,25 +216,77 @@ const A = {
   },
   async micReady() {
     if (this.stream && this.stream.active) return;
-    this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    // 続けて頼まれても、マイクを開くのは1回だけ
+    if (!this.micP) {
+      this.micP = navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } })
+        .then((st) => { this.stream = st; }).finally(() => { this.micP = null; });
+    }
+    return this.micP;
   },
-  start() {
+  // 「どうぞ」の合図の音（ピッ）
+  beep() {
+    try {
+      const ctx = this.unlock(), o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime;
+      o.frequency.value = 880; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.25, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.15);
+      o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + 0.16);
+    } catch (e) { /* 鳴らなくても、画面の「どうぞ」で分かる */ }
+  },
+  // 合図のあと、話し始めるのを wait 秒まで待つ。話し始めたら、静かになって 1.2 秒（長くても 8 秒）で止める
+  // 返す物：{how: 'speech'（話した）| 'silent'（話さなかった）| 'cancel'（ほかの操作で止めた）, rec}
+  listen({ wait = 7, onSpeech } = {}) {
+    if (DEMO) return demoListen(wait, onSpeech);
     const ctx = this.unlock(); this.stopPlay();
-    const src = ctx.createMediaStreamSource(this.stream);
+    const rate = ctx.sampleRate, src = ctx.createMediaStreamSource(this.stream);
     const proc = ctx.createScriptProcessor(4096, 1, 1);   // iPhone のため ScriptProcessor を使う
     const mute = ctx.createGain(); mute.gain.value = 0;
-    this.chunks = []; this.rec = true;
-    proc.onaudioprocess = (e) => { if (this.rec) this.chunks.push(new Float32Array(e.inputBuffer.getChannelData(0))); };
     src.connect(proc); proc.connect(mute); mute.connect(ctx.destination);
-    this.nodes = { src, proc, mute };
+    this.nodes = { src, proc, mute }; this.chunks = []; this.rec = true;
+    let t = 0, floor = 1, noise = 0, run = 0, start = -1, loud = 0;
+    return new Promise((res) => {
+      const end = (how) => {
+        if (!this.rec) return;
+        this.rec = false; this.lsEnd = null; clearTimeout(guard);
+        if (how === 'stop') how = 'speech';   // ボタンで「言い終わった」と知らせた
+        if (how !== 'speech') { this.unhook(); this.chunks = []; res({ how }); return; }
+        res({ how, rec: this.take(start < 0 ? 0 : Math.max(0, start - 0.3)) });
+      };
+      this.lsEnd = end;
+      // 音の仕組みが止まっていて音が届かないときも、待ち続けない
+      const guard = setTimeout(() => end(start < 0 ? 'silent' : 'speech'), (wait + 12) * 1000);
+      proc.onaudioprocess = (e) => {
+        if (!this.rec) return;
+        const d = new Float32Array(e.inputBuffer.getChannelData(0)); this.chunks.push(d);
+        const dt = d.length / rate; t += dt;
+        let sq = 0; for (let i = 0; i < d.length; i++) sq += d[i] * d[i];
+        const rms = Math.sqrt(sq / d.length);
+        // はじめの 0.45 秒（合図の音が鳴っている間）は、まわりの音の大きさを測るだけ
+        if (t < 0.45) { if (t > 0.15) floor = Math.min(floor, rms); return; }
+        if (!noise) noise = Math.min(Math.max(floor < 1 ? floor : rms, 0.003), 0.05);
+        if (start < 0) {
+          if (rms > Math.max(0.02, noise * 3)) { if (++run >= 2) { start = t - dt * 2; loud = t; if (onSpeech) onSpeech(); } }
+          else { run = 0; noise = noise * 0.9 + rms * 0.1; }
+          if (start < 0 && t > wait) end('silent');
+        } else {
+          if (rms > Math.max(0.015, noise * 2)) loud = t;
+          if (t - loud > 1.2 || t - start > 8) end('speech');
+        }
+      };
+    });
   },
-  stop() {
-    this.rec = false;
-    if (this.nodes) { for (const n of Object.values(this.nodes)) { try { n.disconnect(); } catch (e) { /* もう外れている */ } } this.nodes = null; }
-    const len = this.chunks.reduce((a, c) => a + c.length, 0);
-    const all = new Float32Array(len); let o = 0;
-    for (const c of this.chunks) { all.set(c, o); o += c.length; }
-    const rate = this.ctx.sampleRate;
+  // 聞いている途中で止める：'stop'（言い終わった。録れた分で採点する）／'cancel'（やめる）
+  endListen(how) { if (this.lsEnd) this.lsEnd(how); },
+  unhook() { if (this.nodes) { for (const n of Object.values(this.nodes)) { try { n.disconnect(); } catch (e) { /* もう外れている */ } } this.nodes = null; } },
+  // 録った音を、from 秒のところから 16kHz・16bit に直して渡す（話し始める前の長い静けさは送らない）
+  take(from = 0) {
+    this.unhook();
+    const rate = this.ctx.sampleRate, skip = Math.floor(from * rate);
+    const total = this.chunks.reduce((a, c) => a + c.length, 0), len = Math.max(0, total - skip);
+    const all = new Float32Array(len); let o = -skip;
+    for (const c of this.chunks) {
+      if (o + c.length > 0) { const a = Math.max(0, -o); all.set(a ? c.subarray(a) : c, Math.max(0, o)); }
+      o += c.length;
+    }
+    this.chunks = [];
     // 16kHz・16bit に直す（区間の平均）
     const ratio = rate / 16000, n = Math.floor(len / ratio), pcm = new Int16Array(n);
     for (let i = 0; i < n; i++) {
@@ -247,8 +300,8 @@ const A = {
   },
   release() { if (this.stream) { this.stream.getTracks().forEach((t) => t.stop()); this.stream = null; } },
 };
-// 画面が隠れたら、録音中でなければマイクを手放す
-document.addEventListener('visibilitychange', () => { if (document.hidden && !A.rec) A.release(); });
+// 画面が隠れたら、聞くのをやめてマイクを手放す
+document.addEventListener('visibilitychange', () => { if (document.hidden) { stopListen(); A.release(); } });
 // 押したとき（iPhone は指を離したとき）に音の仕組みを起こす。止まっていても、次に押せば戻る
 for (const ev of ['pointerdown', 'touchend', 'click', 'keydown']) document.addEventListener(ev, () => A.unlock(), { capture: true, passive: true });
 
@@ -617,13 +670,13 @@ const PRAISE = { 3: ['かんぺき！', 'すごすぎる！', 'ネイティブ�
 
 // ───────── 画面 ─────────
 let V = { name: 'who' };   // いまの画面
-function go(v) { A.stopPlay(); V = v; render(); }
+function go(v) { stopListen(); A.stopPlay(); V = v; render(); }
 function render() {
   const p = me();
   if (!p && !['who', 'settings', 'person'].includes(V.name)) V = { name: 'who' };
   const html = { who: whoView, home: homeView, run: runView, end: endView, trip: tripView, settings: settingsView, person: personView }[V.name]();
   $('#app').innerHTML = (DEMO ? '<div class="demo">試しモード（キーなし・点数と説明はでたらめです）</div>' : '') + html;
-  bind();
+  bind(); paintMic();
   // やりとりは、下のボタンの所が見えるように一番下まで送る（上の会話はさかのぼって見られる）
   const t = $('.body.talk'); if (t) t.scrollTop = t.scrollHeight;
 }
@@ -679,7 +732,7 @@ function startRun(q, title) {
   arrive();
 }
 const curItem = () => V.q && V.q[V.i];
-function freshState(o) { return Object.assign({ stage: 'think', hint: 0, kana: false, res: null, judge: null, comment: '', focus: null, tries: 0, passed: false, stars: 0, mine: null, revealed: false }, o || {}); }
+function freshState(o) { return Object.assign({ stage: 'think', hint: 0, kana: false, res: null, judge: null, comment: '', focus: null, tries: 0, passed: false, stars: 0, mine: null, revealed: false, ask: null, miss: 0 }, o || {}); }
 // いま発音する対象：{st: 状態をしまう所, c: カード}
 function target() {
   const it = curItem(); if (!it) return null;
@@ -699,7 +752,7 @@ function arrive() {
   if (it.type === 'new' || it.type === 'review') {
     Object.assign(it, freshState(it.stage ? {} : { stage: it.type === 'new' ? 'model' : 'think' }));
     render();
-    if (it.type === 'new') say(cardFor(p, CARD[it.cid]).en);
+    if (it.type === 'new') sayThenListen(cardFor(p, CARD[it.cid]).en); else autoListen();
   } else if (it.type === 'listen') {
     render(); say(cardFor(p, CARD[it.cid]).en, { voice: it.voice });
   } else if (it.type === 'talk') {
@@ -729,6 +782,15 @@ function runView() {
 // 英語の最初の文字だけ見せるヒント（Thank you. → T____ y__.）
 const maskEn = (en) => en.replace(/[A-Za-z']+/g, (w) => w[0] + w.slice(1).replace(/[A-Za-z']/g, '_'));
 const micBtn = (label) => `<button class="mic" data-mic data-label="${esc(label)}">🎤</button><div class="note">${label}</div>`;
+// 聞き取れなかったときなどの、ふくろうの促し
+const ASK = {
+  sorry: '聞き取れなかったよ。合図（ピッ）のあとで、もう一度言ってね。',
+  silent: '声が聞こえなかったよ。お手本のあとの合図（ピッ）で言ってね。',
+  stop: '聞き取れなかったよ。マイクの近くで、少し大きな声で言ってみてね。🎤を押すと、もう一度聞くよ。',
+  think: '思い出せたら、🎤を押して言ってね。💡ヒントや🔊答えを聞いてもいいよ。',
+  tap: '🎤を押すと、合図のあとで聞くよ。',
+};
+const askBub = (st) => (st.ask && ASK[st.ask] ? `<div class="bub"><span class="f">🦉</span><span>${ASK[st.ask]}</span></div>` : '');
 
 // 考える → お手本 → 判定（やりとりの自分の番でも使う。compact はやりとりのとき）
 function cardBody(st, c, p, compact) {
@@ -740,7 +802,7 @@ function cardBody(st, c, p, compact) {
       ${st.hint ? `<div class="hintbox">${esc(maskEn(c.en))}</div>` : ''}
       <div class="row">${st.hint ? '' : '<button class="btn sub" data-act="hint">💡 ヒント</button>'}<button class="btn sub" data-act="reveal">🔊 答えを聞く</button></div>
       ${compact ? '' : '<div class="spacer"></div>'}
-      ${micBtn('思い出せたら、押しながら言ってね')}`;
+      ${askBub(st)}${micBtn('思い出せたら、🎤を押して言ってね')}`;
   }
   const tools = `<div class="row"><button class="btn sub" data-act="play">🔊 聞く</button><button class="btn sub" data-act="slow">🐢 ゆっくり</button></div>`;
   if (st.stage === 'model') {
@@ -750,16 +812,11 @@ function cardBody(st, c, p, compact) {
       ${tools}
       ${c.tip ? `<div class="tip">💡 ${esc(c.tip)}</div>` : ''}
       ${compact ? '' : '<div class="spacer"></div>'}
-      ${micBtn('押しながら言ってね')}`;
+      ${askBub(st)}${micBtn('🎤を押すと、合図のあとで聞くよ')}`;
   }
   // 判定
   const r = st.res, j = st.judge;
-  if (!r) return `<div class="spacer"></div><div class="note big">聞いているよ…</div><div class="spacer"></div>`;
-  if (r.empty) {
-    return `<div class="en">${esc(c.en)}</div>
-      <div class="bub"><span class="f">🦉</span><span>声が聞こえなかったよ。🎤を<b>押したまま</b>話して、言い終わってから指を離してね。</span></div>
-      ${tools}<div class="spacer"></div>${micBtn('押しながら言ってね')}`;
-  }
+  if (!r) return `<div class="spacer"></div><div class="note big">採点しているよ…</div><div class="spacer"></div>`;
   const words = alignWords(c.en, r.words);
   const worst = (st.focus && st.focus.length ? st.focus : worstWords(r)).slice(0, 1);
   const score = p.kid ? '' : `<div class="score"><span class="${j.pass ? 'pass' : 'fail'}">発音 <b>${r.pron}</b></span><span>流れ <b>${r.flu}</b></span><span>合格 <b>${j.L.pron}</b></span></div>`;
@@ -773,7 +830,7 @@ function cardBody(st, c, p, compact) {
       <button class="btn sub" data-act="mine">▶ 自分の声</button><button class="btn sub" data-act="play">🔊 お手本</button></div>
     <div class="spacer"></div>
     ${j.pass ? `<button class="btn green" data-act="next">次へ ▶</button><button class="link" data-act="again">もう一回言ってみる</button>`
-      : `${micBtn('もう一度（押しながら）')}${st.passed ? '<button class="btn green" data-act="next">次へ ▶</button>' : giveUp ? `<button class="btn sub" data-act="next">次へ進む${compact ? '' : '（明日もう一度出るよ）'}</button>` : '<button class="link" data-act="next">次へ進む</button>'}`}`;
+      : `${micBtn('🎤を押すと、もう一度聞くよ')}${st.passed ? '<button class="btn green" data-act="next">次へ ▶</button>' : giveUp ? `<button class="btn sub" data-act="next">次へ進む${compact ? '' : '（明日もう一度出るよ）'}</button>` : '<button class="link" data-act="next">次へ進む</button>'}`}`;
 }
 // お手本の英文の単語に、測った点で色をつける
 function alignWords(en, words) {
@@ -839,6 +896,7 @@ function talkArrive() {
   const step = COURSE.find((s) => s.id === it.sid);
   const l = talkLines(p, step)[it.pos];
   if (l && l.role === 't') say(l.en, { voice: step.partner });
+  else if (l) autoListen();   // 自分の番：合図を出して待つ
 }
 
 // ── 終わり ──
@@ -930,7 +988,7 @@ function bind() {
   }));
   document.querySelectorAll('[data-pick]').forEach((b) => b.addEventListener('click', () => pickChoice(b.dataset.pick)));
   document.querySelectorAll('[data-say]').forEach((b) => b.addEventListener('click', (e) => {
-    e.preventDefault(); e.stopPropagation();
+    e.preventDefault(); e.stopPropagation(); stopListen();
     say(b.dataset.say, { slow: !!b.dataset.slow, voice: b.dataset.voice || undefined });
   }));
   document.querySelectorAll('[data-scene]').forEach((b) => b.addEventListener('click', () => { V.scene = b.dataset.scene; render(); }));
@@ -954,6 +1012,7 @@ function keepSettings() {
 async function act(a, el) {
   try {
     const p = me(), it = curItem();
+    stopListen();
     switch (a) {
       case 'home': go({ name: 'home' }); break;
       case 'who': go({ name: 'who' }); break;
@@ -1006,13 +1065,17 @@ async function act(a, el) {
       case 'saveVoices': await saveVoices(p); break;
       // 練習
       case 'quit': if (V.stats.did) go({ name: 'end', stats: V.stats }); else go({ name: 'home' }); break;
-      case 'hint': target().st.hint = 1; render(); break;
-      case 'reveal': { const t = target(); t.st.stage = 'model'; t.st.revealed = true; render(); say(t.c.en); break; }
-      case 'kana': target().st.kana = true; render(); break;
-      case 'play': say(target().c.en); break;
-      case 'slow': say(target().c.en, { slow: true }); break;
+      case 'hint': { const t = target(); t.st.hint = 1; t.st.ask = null; render(); autoListen(); break; }
+      case 'reveal': { const t = target(); Object.assign(t.st, { stage: 'model', revealed: true, ask: null, miss: 0 }); render(); sayThenListen(t.c.en); break; }
+      case 'kana': target().st.kana = true; render(); autoListen(); break;
+      case 'play': case 'slow': {
+        const t = target();
+        if (t.st.stage === 'result' && t.st.judge && t.st.judge.pass) say(t.c.en, { slow: a === 'slow' });   // 言えたあとは、聞くだけ
+        else sayThenListen(t.c.en, { slow: a === 'slow' });
+        break;
+      }
       case 'mine': { const t = target(); if (t && t.st.mine) A.play(t.st.mine); break; }
-      case 'again': { const t = target(); t.st.stage = 'model'; t.st.res = null; render(); break; }
+      case 'again': { const t = target(); Object.assign(t.st, { stage: 'model', res: null, ask: null, miss: 0 }); render(); sayThenListen(t.c.en); break; }
       case 'next': nextStep(); break;
       case 'lplay': say(cardFor(p, CARD[it.cid]).en, { voice: it.voice }); break;
       case 'lslow': say(cardFor(p, CARD[it.cid]).en, { voice: it.voice, slow: true }); break;
@@ -1069,38 +1132,80 @@ async function saveVoices(p) {
   toast(bad ? `${list.length - bad}個の声を保存しました。${bad}個は作れなかったので、あとでもう一度押してください` : `${list.length}個の声を保存しました。電波がなくても鳴らせます`, 6000);
 }
 
-// マイクのボタン：押している間だけ録る
+// ───────── 合図で聞く（マイクのボタンを押さなくても話せる） ─────────
+// 流れ：⏳ 準備中（マイクを開く）→ ピッ・🔴 どうぞ → 話し始めると 👂 → 静かになったら自動で止めて採点
+// 聞き取れないとき：「Sorry? One more time, please.」と言って、もう一度合図を出す（2回まで。3回目は止めて 🎤 を待つ）
+// 考える所（おさらい）で何も言わなかったときは急かさず、🎤・ヒント・答えを待つ
+const LS = { tok: 0, st: null, phase: null };   // phase：'prep' 準備中／'go' どうぞ／'hear' 聞いている／null
+// いまの「聞く」をやめる。新しい番号を返す（その番号のまま進んだ流れだけが続けてよい）
+function stopListen() {
+  LS.tok++;
+  if (LS.phase) { LS.phase = null; LS.st = null; A.endListen('cancel'); paintMic(); }
+  return LS.tok;
+}
+// 声を鳴らしてから、合図を出して聞く（途中でほかの操作をしたら、聞かない）
+async function sayThenListen(text, opt) {
+  const tok = stopListen();
+  await say(text, opt);
+  if (tok === LS.tok) autoListen(tok);
+}
+async function autoListen(tok = stopListen()) {
+  const t = target(); if (!t || !hasAzure()) return;
+  const st = t.st;
+  const live = () => tok === LS.tok && target() && target().st === st;
+  LS.st = st; LS.phase = 'prep'; paintMic();
+  try {
+    if (!DEMO) { await A.micReady(); await A.wake(); }
+  } catch (er) {
+    if (live()) { LS.phase = null; LS.st = null; paintMic(); toast('マイクが使えません。設定でマイクを許可してください'); }
+    if (!LS.phase) A.release();
+    return;
+  }
+  if (!live()) { if (!LS.phase) A.release(); return; }
+  // 押さずに始めたとき、iPhone では音の仕組みが止まったままのことがある。そのときは 🎤 を押してもらう（押せば動く）
+  if (!DEMO && A.ctx.state !== 'running') { LS.phase = null; LS.st = null; A.release(); st.ask = 'tap'; render(); return; }
+  LS.phase = 'go'; paintMic(); A.beep();
+  const r = await A.listen({ wait: st.stage === 'think' ? 15 : 7, onSpeech: () => { if (live()) { LS.phase = 'hear'; paintMic(); } } });
+  const ok = live();
+  if (ok) { LS.phase = null; LS.st = null; }
+  if (!LS.phase) A.release();   // マイクを開いたままだと、iPhone ではお手本の声がとても小さくなる
+  if (!ok || r.how === 'cancel') return;
+  if (r.how === 'silent' || r.rec.sec < 0.4) { missed('silent'); return; }
+  st.ask = null;
+  await scoreIt(r.rec);
+}
+// 聞き取れなかったとき：促して、もう一度合図を出す
+function missed(kind) {
+  const t = target(); if (!t) return;
+  const st = t.st;
+  if (kind === 'silent' && st.stage === 'think') { st.ask = 'think'; render(); return; }   // 考えている途中は急かさない
+  if (kind === 'silent' && st.stage === 'result') { render(); return; }   // 説明を読んでいるのかもしれない。🎤 を待つ
+  st.miss = (st.miss || 0) + 1;
+  if (st.miss > 2) { st.ask = 'stop'; render(); return; }
+  st.ask = kind === 'empty' ? 'sorry' : 'silent'; render();
+  if (kind === 'empty') sayThenListen('Sorry? One more time, please.');
+  else sayThenListen(t.c.en);   // 声が聞こえなかった：お手本をもう一度鳴らしてから
+}
+// マイクのボタンの見た目を、いまの「聞く」の様子に合わせる
+function paintMic() {
+  const b = $('[data-mic]'); if (!b) return;
+  const t = target(), ph = t && LS.st === t.st ? LS.phase : null, note = b.nextElementSibling;
+  b.classList.toggle('on', ph === 'go' || ph === 'hear');
+  b.classList.toggle('go', ph === 'go');
+  b.textContent = ph === 'prep' ? '⏳' : ph === 'hear' ? '👂' : '🎤';
+  if (note) note.textContent = ph === 'prep' ? '準備中…' : ph === 'go' ? '🔴 どうぞ、言ってね' : ph === 'hear' ? '聞いているよ…（言い終わったら押してもいいよ）' : b.dataset.label;
+}
+// マイクのボタン：押すと合図を出して聞く。聞いている途中に押すと「言い終わった」
 function bindMic(b) {
-  let on = false, ready = false;
-  const note = b.nextElementSibling;
-  const down = async (e) => {
-    e.preventDefault(); if (on) return;
+  b.addEventListener('click', (e) => {
+    e.preventDefault(); e.stopPropagation();
     if (!hasAzure()) { toast('発音の判定には Azure のキーが要ります（おとなの設定）'); return; }
-    on = true; ready = false;
-    const waiting = !(A.stream && A.stream.active);
-    if (waiting) { b.textContent = '⏳'; if (note) note.textContent = '準備中…まだ話さないでね'; }
-    try {
-      await A.micReady();
-      await A.wake();   // マイクを開いた直後は音の仕組みが止まっていることがある。動いてから「どうぞ」にする
-      b.textContent = '🎤';
-      // 準備の間（許可を聞かれている間も）に指を離したときは録らない
-      if (!on) { A.release(); if (note) note.textContent = b.dataset.label; toast('🔴 が出るまで押したまま待って、それから話してね'); return; }
-      A.start(); ready = true; b.classList.add('on');
-      if (note) note.textContent = '🔴 どうぞ、話してね';
-    } catch (er) { b.textContent = '🎤'; on = false; if (note) note.textContent = b.dataset.label; toast('マイクが使えません。設定でマイクを許可してください'); }
-  };
-  const up = async () => {
-    if (!on) return; on = false; b.classList.remove('on');
-    if (note) note.textContent = b.dataset.label;
-    if (!ready) return;
-    const rec = A.stop();
-    A.release();   // マイクを開いたままだと、iPhone ではお手本の声がとても小さくなる
-    if (rec.sec < 0.4) { toast('短すぎたよ。押したまま話して、言い終わってから離してね'); return; }
-    await scoreIt(rec);
-  };
-  b.addEventListener('pointerdown', (e) => { if (b.setPointerCapture) b.setPointerCapture(e.pointerId); down(e); });
-  b.addEventListener('pointerup', up);
-  b.addEventListener('pointercancel', up);
+    const t = target(); if (!t) return;
+    if (LS.phase && LS.st === t.st) { if (LS.phase !== 'prep') A.endListen('stop'); return; }
+    Object.assign(t.st, { ask: null, miss: 0 });
+    const note = b.nextElementSibling; if (note) note.textContent = b.dataset.label;
+    autoListen();
+  });
   b.addEventListener('contextmenu', (e) => e.preventDefault());
 }
 async function scoreIt(rec) {
@@ -1112,9 +1217,10 @@ async function scoreIt(rec) {
   let r;
   try { r = await assess(rec.pcm, c.en); } catch (e) { toast(e.message, 6000); if (target() && target().st === st) { st.stage = back; render(); } return; }
   if (!target() || target().st !== st) return;   // その間にほかの画面へ行った
+  if (r.empty) { Object.assign(st, { stage: back, res: null }); missed('empty'); return; }   // 声はしたが、英語として聞き取れなかった
   const j = judge(r, p);
-  st.res = r; st.judge = j;
-  if (!r.empty) {
+  st.res = r; st.judge = j; st.miss = 0;
+  {
     st.tries++;
     if (j.pass) {
       st.praise = pick(PRAISE[j.stars]);
@@ -1125,6 +1231,11 @@ async function scoreIt(rec) {
     st.focus = cm.words.filter((w) => tokens(c.en).some((x) => norm(x) === norm(w)));
   }
   render();
+  // 言えなかったとき：説明を読む間をおいてから、お手本を鳴らして、もう一度合図を出す（3回まで）。何か押したらやめる
+  if (!j.pass && st.tries < 3) {
+    const tok = LS.tok;
+    setTimeout(() => { if (tok === LS.tok && target() && target().st === st && st.stage === 'result') sayThenListen(c.en); }, 4000);
+  }
 }
 
 // ───────── 試しモード（確認用） ─────────
@@ -1135,8 +1246,21 @@ function demoSpeak(text, slow) {
     speechSynthesis.cancel(); speechSynthesis.speak(u); setTimeout(r, 1500);
   });
 }
+// 合図で聞く流れの試し：4回に1回は「声が聞こえなかった」、4回に1回は「聞き取れなかった」にして、促しを試せるようにする
+let demoN = 0, demoEmpty = false;
+function demoListen(wait, onSpeech) {
+  const n = ++demoN;
+  return new Promise((res) => {
+    const tm = [];
+    const end = (how) => { if (!A.rec) return; A.rec = false; A.lsEnd = null; tm.forEach(clearTimeout); res(how === 'cancel' ? { how } : how === 'silent' ? { how } : { how: 'speech', rec: { pcm: new Int16Array(16000), buf: null, sec: 1 } }); };
+    A.rec = true; A.lsEnd = end; demoEmpty = n % 4 === 3;
+    if (n % 4 === 1) tm.push(setTimeout(() => end('silent'), Math.min(wait, 2) * 1000));
+    else { tm.push(setTimeout(() => onSpeech && onSpeech(), 700)); tm.push(setTimeout(() => end('speech'), 1600)); }
+  });
+}
 async function demoAssess(ref) {
   await sleep(500);
+  if (demoEmpty) return { words: [], heard: '', acc: 0, flu: 0, completeness: 0, pros: 0, pron: 0, empty: true };
   // 最後の単語だけ点を低めにし、音ごとの点（R が L に聞こえた）も付けて、説明の流れを試せるようにする
   const n = tokens(ref).length;
   const words = tokens(ref).map((t, i) => {
