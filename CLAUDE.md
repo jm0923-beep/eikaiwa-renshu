@@ -40,8 +40,8 @@ tools/serve.js  確認用のサーバー（http://localhost:8790/、.claude/laun
 ## 作りの要点
 - 保存：localStorage `eikaiwa.v2` = `{settings: {azureKey, azureRegion, voice, depart, cur}, people: [{id, name, icon, en, age, kid, level, stars, cards: {id: {lv, due, n}}, talks: {id: {lv, due}}, days: {日付: {stars, n}}}]}`。**機器ごと**（iPhone ではホーム画面のアイコンと Safari でも別）。設定の「写す／取り込む」で移す（取り込むと置きかわる）
 - 作った声は IndexedDB `eikaiwa-voice` にしまって使い回す（Azure の量の節約と旅行中モード）
-- 録音：Web Audio で生の音を集め 16kHz・16bit に直し、Azure の push stream に入れて連続認識（`mergeAssess`）。iPhone のため ScriptProcessor
-- 声：Azure の声（SSML、ふつう −8%・ゆっくり −35%）を AudioContext で鳴らす（iPhone は通信のあとの audio.play() が止められるため）
+- 録音：Web Audio で生の音を集め 16kHz・16bit に直し、Azure の push stream に入れて連続認識（`mergeAssess`）。iPhone のため ScriptProcessor。**録り終えたらすぐマイクを手放す**（開いたままだと iPhone は通話の形になり、お手本の声がとても小さくなる。版12）。そのため押すたびに「⏳ 準備中」→「🔴 どうぞ」になる
+- 声：Azure の声（SSML、ふつう −8%・ゆっくり −35%）を AudioContext で鳴らす（iPhone は通信のあとの audio.play() が止められるため）。音の仕組みは押すたび（touchend・click も）に running でなければ起こし直す（iPhone の interrupted 対策）。**マナーモードでは鳴らなくてよい**（12/21 ユーザー。audioSession を playback にしない）。声を作る道具（SpeechSynthesizer）は使い回し、頼みは1つずつ順に。Azure F0 は1分に20回ほどまでなので、混んだら待ってやり直す。次の練習の声は先に作る（prefetchNext）
 - 説明：Azure の音ごとの点から決まった説明（`problems` → 子ども `kidComment`／おとな `teacherComment`。直し方の表 `PH` の kid・tip）。AI に発音を推測させない
 - カードの en の `{name}`・`{age}` は、人の設定の英語の名前・年齢に置きかわる（入っていない人には出さない）。**お子さんの名前などはコードに書かない**（公開しているため）
 - 版：直して公開するときは `app.js` の `VERSION`、`index.html` の `?v=`（3つ）、`sw.js` の `CACHE` と `FILES` の `?v=` を一緒に上げる
