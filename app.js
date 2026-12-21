@@ -7,7 +7,7 @@
 
 const DEMO = /[?&]demo\b/.test(location.search);   // 確認用：キーなしで流れだけ動かす（点数はでたらめ）
 const STORE = 'eikaiwa.v2';
-const VERSION = '23（12/21）';   // 直したら index.html の ?v=（3つ）と sw.js の CACHE と一緒に上げる
+const VERSION = '24（12/21）';   // 直したら index.html の ?v=（3つ）と sw.js の CACHE と一緒に上げる
 
 // ───────── 小さな道具 ─────────
 const $ = (q) => document.querySelector(q);
@@ -1303,13 +1303,16 @@ async function autoListen(tok = stopListen()) {
   LS.st = st; LS.phase = 'prep'; paintMic();
   // 版23：🎤 を押して許可の窓が出たときは、許可したあと、すぐには聞かない（12/21 ユーザー「許可を求めると、いきなり発音の待機状態になる」）
   const first = !DEMO && !(await micGranted());
+  if (!live()) return;   // 調べている間に、ほかの操作をした
   try {
-    if (!DEMO) { await A.micReady(); micOk = true; if (first) throw 'ready'; await A.wake(); }
-  } catch (er) {
-    if (er === 'ready') {
-      if (live()) { LS.phase = null; LS.st = null; A.release(); st.ask = 'ready'; render(); } else if (!LS.phase) A.release();
-      return;
+    if (!DEMO) {
+      await A.micReady(); micOk = true;
+      // マイクを開いている間に 🔊 などを押していたら、ここでやめる（開いたまま3秒待つと、その間のお手本の声がほとんど聞こえない）
+      if (!live()) { if (!LS.phase) A.release(); return; }
+      if (first) { LS.phase = null; LS.st = null; A.release(); st.ask = 'ready'; render(); return; }
+      await A.wake();
     }
+  } catch (er) {
     if (live()) { LS.phase = null; LS.st = null; paintMic(); toast('マイクが使えません。設定でマイクを許可してください'); }
     if (!LS.phase) A.release();
     return;
@@ -1460,13 +1463,13 @@ async function micGranted() {
   try { if (navigator.permissions && navigator.permissions.query) return (await navigator.permissions.query({ name: 'microphone' })).state === 'granted'; } catch (e) { /* 調べられない */ }
   return false;
 }
-async function askMic() {
+async function askMic(back) {
   if (DEMO || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
   try {
     if (navigator.permissions && navigator.permissions.query) {
       const q = await navigator.permissions.query({ name: 'microphone' });
       if (q.state === 'granted') { micOk = true; return; }
-      if (q.state === 'denied') { toast('マイクが許可されていません。発音を判定するには、機器の設定でマイクを許可してください', 8000); return; }
+      if (q.state === 'denied') { if (!back) toast('マイクが許可されていません。発音を判定するには、機器の設定でマイクを許可してください', 8000); return; }
     }
   } catch (e) { /* 調べられない機器では、そのまま求める */ }
   if (A.stream || LS.phase) return;   // もう 🎤 を押して開いている
@@ -1475,7 +1478,8 @@ async function askMic() {
     st.getTracks().forEach((t) => t.stop());
     micOk = true;
   } catch (e) {
-    toast('マイクが許可されていません。発音を判定するには、機器の設定でマイクを許可してください', 8000);
+    // 戻った直後は、iPhone が一時的にマイクを断ることがある。そのときは知らせない（🎤 を押したときに、もう一度求める）
+    if (!back) toast('マイクが許可されていません。発音を判定するには、機器の設定でマイクを許可してください', 8000);
   }
 }
 
@@ -1487,5 +1491,5 @@ checkUpdate().finally(() => { if (!reloading) askMic(); });
 // iPhone は離れている間に許可を忘れることがあり、そのままだと練習の途中で 🎤 を押したときに許可の窓が出るため
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) return;
-  checkUpdate().finally(() => { if (!reloading && !LS.phase) { micOk = false; askMic(); } });
+  checkUpdate().finally(() => { if (!reloading && !LS.phase) { micOk = false; askMic(true); } });
 });
