@@ -76,6 +76,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .ja { font-size: 22px; font-weight: bold; text-align: center; line-height: 1.5; }
 .en { font-size: 34px; font-weight: bold; text-align: center; color: #0c4a6e; line-height: 1.3; }
 .kana { text-align: center; color: #64748b; font-size: 15px; }
+.kana.acc b { color: #dc2626; font-size: 19px; }
 .tip { background: #f0fdf4; border: 2px solid #bbf7d0; border-radius: 14px; padding: 9px 11px; font-size: 14px; line-height: 1.7; }
 .hintbox { text-align: center; font-size: 30px; font-weight: bold; color: #0369a1; letter-spacing: 2px; background: #f0f9ff; border-radius: 12px; padding: 6px; }
 .mic {

@@ -7,7 +7,7 @@
 
 const DEMO = /[?&]demo\b/.test(location.search);   // 確認用：キーなしで流れだけ動かす（点数はでたらめ）
 const STORE = 'eikaiwa.v2';
-const VERSION = '17（12/21）';   // 直したら index.html の ?v=（3つ）と sw.js の CACHE と一緒に上げる
+const VERSION = '18（12/21）';   // 直したら index.html の ?v=（3つ）と sw.js の CACHE と一緒に上げる
 
 // ───────── 小さな道具 ─────────
 const $ = (q) => document.querySelector(q);
@@ -644,7 +644,23 @@ function sylOf(w, p) {
 const FUNC = new Set(('a an the to of in on at for from with by and or but so i you he she it we they me him her us them my your his its our their ' +
   'is am are was were be been do does did have has had can could will would shall should may might must this that these those please').split(' '));
 const WH = new Set(['what', 'where', 'when', 'who', 'why', 'how', 'which', 'whose']);
-function prosodyTips(r, en, kid, j) {
+// 文の最後を上げるか：「?」で終わり、疑問詞で始まらない（Where's・What's も疑問詞として見る）
+const riseEnd = (en) => /\?\s*$/.test(en) && !WH.has(norm(tokens(en)[0] || '').replace(/'.*$/, ''));
+// カードの acc（'ノウ、[サン]クス'）を分ける：s＝強く言う所、b・a＝その前・あと、pause＝区切る所の前、lo＝軽く言う前の所、
+// u＝強く言う所の最初の音（「サ」）、v＝その母音（「ア」。「ア」など母音だけの音なら空）
+const KV = [['アカサタナハマヤラワガザダバパァャヮ', 'ア'], ['イキシチニヒミリギジヂビピィ', 'イ'], ['ウクスツヌフムユルグズヅブプゥュヴ', 'ウ'],
+  ['エケセテネヘメレゲゼデベペェ', 'エ'], ['オコソトノホモヨロヲゴゾドボポォョ', 'オ']];
+const kanaVowel = (ch) => { for (const [cs, v] of KV) if (cs.includes(ch)) return v; return ''; };
+function accParts(acc) {
+  const m = /^(.*)\[(.+?)\](.*)$/.exec(String(acc || '').replace(/[？?（(].*$/, ''));
+  if (!m) return null;
+  const b = m[1], s = m[2], a = m[3].trim().replace(/、$/, '');
+  const k = b.lastIndexOf('、'), pause = k >= 0 ? b.slice(0, k).trim() : '', lo = (k >= 0 ? b.slice(k + 1) : b).trim();
+  const u = s.slice(0, /^.[ァィゥェォャュョヮ]/.test(s) ? 2 : 1), v = kanaVowel(u.slice(-1));
+  return { b, s, a, pause, lo, u, v: 'アイウエオ'.includes(u) ? '' : v };
+}
+function prosodyTips(r, c, kid, j) {
+  const en = c.en, acc = c.acc;
   const out = [], ref = tokens(en), ws = r.words.slice(0, ref.length);   // words は、お手本の単語の順に並んでいる
   let tone = '';   // 上がり下がりの説明は、いちばん大事なので先頭に置く
   const clean = (t) => t.replace(/[^A-Za-z0-9']/g, '');
@@ -662,9 +678,28 @@ function prosodyTips(r, en, kid, j) {
   if (mono || prosWeak || (r.pros == null && j && !j.pass && r.flu < 70)) {
     const cw = ref.map(clean).filter((t) => t && !FUNC.has(t.toLowerCase()));
     const key = cw.length ? cw[cw.length - 1] : clean(ref[ref.length - 1] || '');
-    const q = /\?\s*$/.test(en), up = q && !WH.has(clean(ref[0] || '').toLowerCase());
+    const q = /\?\s*$/.test(en), up = riseEnd(en);
     const small = ref.some((t) => FUNC.has(clean(t).toLowerCase()) && clean(t).toLowerCase() !== key.toLowerCase());
-    if (kid) {
+    const ac = accParts(acc);
+    if (ac) {
+      // 版18：カードの acc（強く言う所）から、カタカナのどこを強く・高く言うか、母音のどれを強く出すか、上げるか下げるかを言う
+      const arrow = up ? '↗' : '↘', vis = `${ac.b}【${ac.s}】${ac.a}${arrow}`;
+      const pre = ac.pause ? `「${ac.pause}」のあとで少し区切ってから、` : '';
+      if (kid) {
+        tone = (mono ? '声が平らに聞こえたよ。' : '') + `${pre}「${ac.s}」を強く${up ? '' : '・高く'}言って、` +
+          (up ? (ac.a ? `「${ac.a}」に向かって声を上げよう` : '最後に声を上げよう') : (ac.a ? `「${ac.a}」で声を下げよう` : '「' + ac.s + '」の中で声を下げよう')) +
+          `（${vis}）。` + (ac.v ? `「${ac.u}」は、「${ac.v}」の音を強く出すのがコツだよ。` : '');
+      } else {
+        tone = (mono ? 'お手本より声の高さの変化が少なく、平らに聞こえます。' : '') +
+          `強く言うのは「${ac.s}」の所です（${vis}）。${pre}「${ac.s}」を` +
+          (up ? `強く・はっきり言い、${ac.a ? `そこから「${ac.a}」に向かって声をだんだん上げて、最後がいちばん高くなるように言います（聞き返すときや、「はい・いいえ」で答える質問の形）`
+              : 'その音の中で、低い所から声を上げて終わります（聞き返すときや、「はい・いいえ」で答える質問の形）'}`
+            : `強く・高く・少し長めに言い、${ac.a ? `そのあとの「${ac.a}」は声を下げて弱く言います` : `「${ac.s}」の中で、高い所から声を下げて終わります`}`) + '。' +
+          (ac.v ? `「${ac.u}」は、はじめの子音は短くして、そのあとの「${ac.v}」の音を強く出します（強さは子音でなく母音にかかります）。` : '') +
+          (ac.lo ? `前の「${ac.lo}」は低めに軽く言います。` : '') +
+          (q && !up ? '疑問詞（What・Where など）で始まる質問は、最後を下げます。' : '');
+      }
+    } else if (kid) {
       tone = ((mono ? '声が平らに聞こえたよ。' : '') + `「${key}」を強く、高く言って、最後は${up ? '上げて「？」の感じで' : '下げて'}言ってみよう。`);
     } else {
       tone = ((mono ? 'お手本より声の高さの変化が少なく、平らに聞こえます。' : '') +
@@ -675,8 +710,8 @@ function prosodyTips(r, en, kid, j) {
   return tone ? [tone, ...out] : out;
 }
 // おとな向け：いちばん弱い1〜2か所を吹き出しで説明し、ほかは「くわしく」にまとめる
-function teacherComment(r, j, en) {
-  const all = problems(r), pr = prosodyTips(r, en, false, j);
+function teacherComment(r, j, card) {
+  const all = problems(r), pr = prosodyTips(r, card, false, j);
   const pickd = all.slice(0, j.pass ? 1 : 2);
   const where = (x) => `「${x.w}」${x.part ? `の「${x.part}」の所` : ''}`;
   const sayP = (x, withTip) => {
@@ -715,8 +750,8 @@ function teacherComment(r, j, en) {
   return { comment: c, words: pickd.map((x) => x.w).filter(Boolean), more: more.slice(0, 6) };
 }
 // 子ども向け：吹き出しで直す所は1つだけ。点の数字は言わない。ほかは「もっと教えて」を押したときだけ見せる
-function kidComment(r, j, en) {
-  const all = problems(r), x = all[0], pr = prosodyTips(r, en, true, j);
+function kidComment(r, j, card) {
+  const all = problems(r), x = all[0], pr = prosodyTips(r, card, true, j);
   const sayK = (x) => {
     const where = `「${x.w}」${x.part ? `の「${x.part}」の所` : ''}`;
     if (x.kind === 'omit') return `「${x.w}」が聞こえなかったよ。飛ばさずに言ってみよう。`;
@@ -883,7 +918,7 @@ function cardBody(st, c, p, compact) {
   if (st.stage === 'model') {
     return `${pic}<div class="ja">${esc(c.ja)}</div>
       <div class="en">${esc(c.en)}</div>
-      ${st.kana ? `<div class="kana">読み方：${esc(c.kana)}</div>` : '<button class="link" data-act="kana">読み方を見る</button>'}
+      ${st.kana ? `<div class="kana">読み方：${esc(c.kana)}</div>${accLine(c)}` : '<button class="link" data-act="kana">読み方を見る</button>'}
       ${tools}
       ${c.tip ? `<div class="tip">💡 ${esc(c.tip)}</div>` : ''}
       ${compact ? '' : '<div class="spacer"></div>'}
@@ -909,6 +944,12 @@ function cardBody(st, c, p, compact) {
     <div class="spacer"></div>
     ${j.pass ? `<button class="btn green" data-act="next">⭕ 合格！ 次へ ▶</button><button class="link" data-act="again">もう一回言ってみる</button>`
       : `${micBtn('🎤を押すと、もう一度聞くよ')}${st.passed ? '<button class="btn green" data-act="next">⭕ さっき合格したので次へ ▶</button>' : giveUp ? `<button class="btn sub" data-act="next">${skipLabel}</button>` : `<button class="link" data-act="next">${skipLabel}</button>`}`}`;
+}
+// 強く言う所（版18）：カタカナの強く・高く言う所を太字で、最後に上げる↗・下げる↘
+function accLine(c) {
+  const ac = accParts(c.acc); if (!ac) return '';
+  const up = riseEnd(c.en);
+  return `<div class="kana acc">強く言う所：${esc(ac.b)}<b>${esc(ac.s)}</b>${esc(ac.a)} ${up ? '↗' : '↘'}</div>`;
 }
 // お手本の英文の単語に、測った点で色をつける
 function alignWords(en, words) {
@@ -1304,7 +1345,7 @@ async function scoreIt(rec) {
       st.praise = pick(PRAISE[j.stars]);
       if (!st.passed) { st.passed = true; st.stars = j.stars; addStars(p, j.stars); V.stats.stars += j.stars; save(); }
     }
-    const cm = p.kid ? kidComment(r, j, c.en) : teacherComment(r, j, c.en);
+    const cm = p.kid ? kidComment(r, j, c) : teacherComment(r, j, c);
     st.comment = cm.comment; st.more = cm.more || [];
     st.focus = cm.words.filter((w) => tokens(c.en).some((x) => norm(x) === norm(w)));
   }
