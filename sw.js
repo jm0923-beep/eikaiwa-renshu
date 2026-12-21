@@ -1,8 +1,8 @@
 // 電波がなくても開けるように、ソフトのファイルをしまっておく（旅行中モードのため）。
 // いつもはネットから新しい物を取り、つながらないときだけ、しまった物を使う（古い版が残らないように）。
 // 版を上げたら CACHE の数も上げる。
-const CACHE = 'eikaiwa-20';
-const FILES = ['./', './index.html', './style.css?v=20', './course.js?v=20', './app.js?v=20', './icon.png'];
+const CACHE = 'eikaiwa-21';
+const FILES = ['./', './index.html', './style.css?v=21', './course.js?v=21', './app.js?v=21', './icon.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
@@ -16,7 +16,8 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
   const mine = url.origin === location.origin, sdk = url.hostname === 'cdn.jsdelivr.net';
   if (!mine && !sdk) return;   // Azure との通信などは、そのまま通す
-  e.respondWith(fetch(req).then((res) => {
+  // 自分のファイルは、手元に残った古い物（公開先は10分残す）を使わず、毎回新しいか確かめる（版21）
+  e.respondWith((mine ? fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' }) : fetch(req)).then((res) => {
     if (res && res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
     return res;
   }).catch(() => caches.match(req).then((r) => r || caches.match(req, { ignoreSearch: true }))));

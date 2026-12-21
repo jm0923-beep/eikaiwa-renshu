@@ -7,7 +7,7 @@
 
 const DEMO = /[?&]demo\b/.test(location.search);   // 確認用：キーなしで流れだけ動かす（点数はでたらめ）
 const STORE = 'eikaiwa.v2';
-const VERSION = '20（12/21）';   // 直したら index.html の ?v=（3つ）と sw.js の CACHE と一緒に上げる
+const VERSION = '21（12/21）';   // 直したら index.html の ?v=（3つ）と sw.js の CACHE と一緒に上げる
 
 // ───────── 小さな道具 ─────────
 const $ = (q) => document.querySelector(q);
@@ -790,7 +790,11 @@ const PRAISE = { 3: ['かんぺき！', 'すごすぎる！', 'ネイティブ�
 
 // ───────── 画面 ─────────
 let V = { name: 'who' };   // いまの画面
-function go(v) { stopListen(); A.stopPlay(); V = v; render(); }
+function go(v) {
+  stopListen(); A.stopPlay();
+  if (newVer && (v.name === 'home' || v.name === 'who') && loadNew()) return;   // 新しい版が出ていたら、ここで読み直す（版21）
+  V = v; render();
+}
 function render() {
   const p = me();
   if (!p && !['who', 'settings', 'person'].includes(V.name)) V = { name: 'who' };
@@ -1393,6 +1397,31 @@ async function demoAssess(ref) {
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost') && !DEMO) {
   navigator.serviceWorker.register('sw.js').catch(() => { /* なくても動く */ });
 }
+
+// ───────── 新しい版に自動で切りかえる（版21） ─────────
+// iPhone のホーム画面のアイコンは、前に開いた画面をそのまま続けて読み直さないことがある。公開先も index.html を
+// 10分まで手元に残す。そのため直した版が届かず、古い版のまま動いた（12/21「おさらいでまだ勝手にマイクが入る」）。
+// 開いたとき・画面に戻ったときに、公開中の index.html を手元に残った物を使わずに見て、版が新しければ読み直す。
+// 練習の途中では読み直さず、ホームか「だれが練習する？」に戻ったときに読み直す
+const MY_V = ((/app\.js\?v=(\d+)/.exec(Array.from(document.scripts).map((s) => s.src).join(' ')) || [])[1]) || '';
+let newVer = '';
+async function checkUpdate() {
+  if (DEMO || !MY_V || newVer) return;
+  try {
+    const t = await (await fetch('index.html?check=' + Date.now(), { cache: 'no-store' })).text();
+    const m = /app\.js\?v=(\d+)/.exec(t);
+    if (m && m[1] !== MY_V) { newVer = m[1]; if (V.name !== 'run' && !LS.phase) loadNew(); }
+  } catch (e) { /* 電波がないときは、いまの版のまま */ }
+}
+function loadNew() {
+  // 同じ版へ何度も読み直さない（公開がまだ途中のときなど）
+  if (sessionStorage.getItem('eikaiwa.reload') === newVer) return false;
+  sessionStorage.setItem('eikaiwa.reload', newVer);
+  location.replace(location.pathname + '?u=' + newVer);   // 名前を変えて、手元に残った古い index.html を使わせない
+  return true;
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
+window.addEventListener('pageshow', () => checkUpdate());
 
 if (me()) V = { name: 'who' };
 render();
