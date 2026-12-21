@@ -7,7 +7,7 @@
 
 const DEMO = /[?&]demo\b/.test(location.search);   // 確認用：キーなしで流れだけ動かす（点数はでたらめ）
 const STORE = 'eikaiwa.v2';
-const VERSION = '26（12/21）';   // 直したら index.html の ?v=（3つ）と sw.js の CACHE と一緒に上げる
+const VERSION = '27（12/21）';   // 直したら index.html の ?v=（3つ）と sw.js の CACHE と一緒に上げる
 
 // ───────── 小さな道具 ─────────
 const $ = (q) => document.querySelector(q);
@@ -554,13 +554,25 @@ const norm = (w) => String(w).toLowerCase().replace(/[^a-z0-9']/g, '');
 // 合格か（人ごとの厳しさで変わる）
 function judge(r, p) {
   const L = LEVELS[p.level] || LEVELS.easy;
-  if (r.empty) return { pass: false, min: 0, L, stars: 0 };
+  if (r.empty) return { pass: false, min: 0, L, stars: 0, s5: 0 };
   const ws = r.words.filter((w) => w.err !== 'Insertion');
   const min = ws.length ? Math.min(...ws.map((w) => (w.err === 'Omission' ? 0 : w.acc))) : 0;
   const prosLow = r.pros != null && r.pros < L.pros;   // アクセントの点が取れなかったとき（古い部品などで無いときは見ない）
   const pass = r.pron >= L.pron && min >= L.word && !prosLow;
   const stars = !pass ? 0 : (r.pron >= Math.min(90, L.pron + 30) ? 3 : r.pron >= L.pron + 15 ? 2 : 1);
-  return { pass, min, L, stars, prosLow };
+  // 見せる星：5つが満点。発音の点を 20点で星1つ・10点で星半分に（いちばん少なくても半分。12/21 ユーザー・版27）
+  // stars（1〜3）は、ほめる言葉と星の合計に使う（数え方は変えていない）
+  const s5 = Math.min(5, Math.max(0.5, Math.round(r.pron / 10) / 2));
+  return { pass, min, L, stars, s5, prosLow };
+}
+// 星5つの列。v（0.5きざみ）の分だけ塗る。半分は左半分だけ塗る
+function starRow(v) {
+  let h = '';
+  for (let i = 0; i < 5; i++) {
+    const f = Math.max(0, Math.min(1, v - i));
+    h += `<span class="sr"><span class="bg">⭐</span>${f > 0 ? `<span class="fg" style="width:${f * 100}%">⭐</span>` : ''}</span>`;
+  }
+  return `<div class="stars" aria-label="星${v}つ">${h}</div>`;
 }
 
 // ───────── 先生の説明（Azure が測った音ごとの点から、決まった説明を出す） ─────────
@@ -951,7 +963,8 @@ function cardBody(st, c, p, compact) {
   const worst = (st.focus && st.focus.length ? st.focus : worstWords(r)).slice(0, 1);
   const score = p.kid ? '' : `<div class="score"><span class="${j.pass ? 'pass' : 'fail'}">発音 <b>${r.pron}</b></span><span>流れ <b>${r.flu}</b></span>${r.pros != null ? `<span class="${j.prosLow ? 'fail' : ''}">アクセント <b>${r.pros}</b></span>` : ''}<span>合格 <b>${j.L.pron}</b></span></div>`;
   return `<div class="words">${words}</div>
-    ${j.pass ? `<div class="stars">${'⭐'.repeat(j.stars)}<span class="dim">${'⭐'.repeat(3 - j.stars)}</span></div><div class="praise">${esc(st.praise || '')}</div>`
+    ${j.s5 ? starRow(j.s5) : ''}
+    ${j.pass ? `<div class="praise">${esc(st.praise || '')}</div>`
       : `<div class="praise oshii">${st.tries >= 2 ? 'もう少し！' : 'おしい！'}</div>`}
     ${score}
     <div class="bub"><span class="f">🦉</span><span>${st.comment ? esc(st.comment) : '…'}</span></div>

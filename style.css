@@ -26,6 +26,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 }
 .body > * { flex-shrink: 0; }
 .spacer { flex: 1 1 0; min-height: 4px; }
+/* 「次へ」は中身が長くても画面の下に隠れないよう、下に止めておく（iPhone の下の線の上。版27） */
+.body .btn[data-act="next"] { position: sticky; bottom: calc(10px + env(safe-area-inset-bottom)); z-index: 2; }
 .lbl { font-size: 13px; color: #475569; font-weight: bold; margin-top: 4px; }
 .note { font-size: 13px; color: #64748b; text-align: center; line-height: 1.6; }
 .note.big { font-size: 17px; }
@@ -100,8 +102,11 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .mid { color: #ea580c; text-decoration: underline wavy #ea580c; text-underline-offset: 6px; }
 .ng { color: #dc2626; text-decoration: underline wavy #dc2626; text-underline-offset: 6px; }
 .om { color: #dc2626; text-decoration: line-through; opacity: .75; }
-.stars { font-size: 38px; text-align: center; letter-spacing: 6px; }
-.stars .dim { opacity: .18; }
+/* 星5つ（版27）：うすい星の上に、塗る分だけ切った星を重ねる（半分は左半分） */
+.stars { font-size: 34px; text-align: center; line-height: 1.1; }
+.stars .sr { position: relative; display: inline-block; margin: 0 2px; }
+.stars .sr .bg { opacity: .18; }
+.stars .sr .fg { position: absolute; left: 0; top: 0; overflow: hidden; white-space: nowrap; }
 .praise { font-size: 26px; font-weight: bold; text-align: center; color: #16a34a; }
 .praise.oshii { color: #ea580c; }
 .bub { background: #eef2ff; border-radius: 14px; padding: 10px 12px; font-size: 14.5px; line-height: 1.7; display: flex; gap: 8px; align-items: flex-start; }
