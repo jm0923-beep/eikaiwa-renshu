@@ -7,7 +7,7 @@
 
 const DEMO = /[?&]demo\b/.test(location.search);   // 確認用：キーなしで流れだけ動かす（点数はでたらめ）
 const STORE = 'eikaiwa.v2';
-const VERSION = '18（12/21）';   // 直したら index.html の ?v=（3つ）と sw.js の CACHE と一緒に上げる
+const VERSION = '19（12/21）';   // 直したら index.html の ?v=（3つ）と sw.js の CACHE と一緒に上げる
 
 // ───────── 小さな道具 ─────────
 const $ = (q) => document.querySelector(q);
@@ -195,10 +195,20 @@ const A = {
     if (this.ctx.state !== 'running') { try { const r = this.ctx.resume(); if (r && r.catch) r.catch(() => {}); } catch (e) { /* 次に押したとき */ } }
     return this.ctx;
   },
-  // 音の仕組みが動き出すのを少し待つ（マイクを開いた直後の iPhone は止まっていることがある）
-  async wake() {
+  // 音の仕組みが動き出すのを待つ（マイクを開いた直後の iPhone は、しばらく止まっている）
+  // 版19：前は 0.8 秒しか待たず、間に合うかどうかで自動で聞いたり「🎤を押してね」で止まったりした。
+  // 3 秒まで、0.25 秒ごとに起こし直しながら、動き出したらすぐ進む
+  async wake(ms = 3000) {
     const ctx = this.unlock();
-    if (ctx.state !== 'running') await Promise.race([ctx.resume().catch(() => {}), sleep(800)]);
+    const t0 = Date.now();
+    while (ctx.state !== 'running' && Date.now() - t0 < ms) {
+      try { const r = ctx.resume(); if (r && r.catch) r.catch(() => {}); } catch (e) { /* 次でもう一度 */ }
+      await new Promise((ok) => {
+        const tm = setTimeout(done, 250);
+        function done() { clearTimeout(tm); ctx.removeEventListener('statechange', done); ok(); }
+        ctx.addEventListener('statechange', done);
+      });
+    }
     return ctx.state === 'running';
   },
   // seq を進めると、作っている途中の声は鳴らさない（画面を移った・録音を始めた・ほかの声を頼んだ）
@@ -1309,8 +1319,11 @@ function missed(kind) {
 function paintMic() {
   const b = $('[data-mic]'); if (!b) return;
   const t = target(), ph = t && LS.st === t.st ? LS.phase : null, note = b.nextElementSibling;
+  // 聞いていないときは灰色、準備中は黄色、聞いているときだけ赤（版19：いつも赤くて、入っているか分からなかった）
   b.classList.toggle('on', ph === 'go' || ph === 'hear');
   b.classList.toggle('go', ph === 'go');
+  b.classList.toggle('prep', ph === 'prep');
+  b.classList.toggle('tap', !ph && !!t && t.st.ask === 'tap');
   b.textContent = ph === 'prep' ? '⏳' : ph === 'hear' ? '👂' : '🎤';
   if (note) note.textContent = ph === 'prep' ? '準備中…' : ph === 'go' ? '🔴 どうぞ、言ってね' : ph === 'hear' ? '聞いているよ…（言い終わったら押してもいいよ）' : b.dataset.label;
 }

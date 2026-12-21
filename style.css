@@ -80,11 +80,15 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .tip { background: #f0fdf4; border: 2px solid #bbf7d0; border-radius: 14px; padding: 9px 11px; font-size: 14px; line-height: 1.7; }
 .hintbox { text-align: center; font-size: 30px; font-weight: bold; color: #0369a1; letter-spacing: 2px; background: #f0f9ff; border-radius: 12px; padding: 6px; }
 .mic {
-  width: 100px; height: 100px; border-radius: 50%; background: #ef4444; color: #fff; display: flex; align-items: center;
-  justify-content: center; font-size: 42px; margin: 6px auto 0; box-shadow: 0 0 0 9px #fee2e2; border: 0; flex: none;
+  width: 100px; height: 100px; border-radius: 50%; background: #d1d5db; color: #fff; display: flex; align-items: center;
+  justify-content: center; font-size: 42px; margin: 6px auto 0; box-shadow: 0 0 0 9px #f3f4f6; border: 0; flex: none;
   -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: none;
 }
-.mic.on { background: #b91c1c; box-shadow: 0 0 0 16px #fecaca; transform: scale(1.06); }
+/* 聞いていないときは灰色（版19）。準備中は黄色、聞いているときだけ赤 */
+.mic.prep { background: #fbbf24; box-shadow: 0 0 0 9px #fef3c7; }
+.mic.tap { background: #60a5fa; animation: mictap 1.2s ease-in-out infinite; }   /* 自動で始められなかった：押してね */
+@keyframes mictap { 50% { box-shadow: 0 0 0 18px #dbeafe; } }
+.mic.on { background: #dc2626; box-shadow: 0 0 0 16px #fecaca; transform: scale(1.06); }
 .mic.go { animation: micgo 1s ease-in-out infinite; }   /* 🔴 どうぞ：話してよい合図 */
 @keyframes micgo { 50% { box-shadow: 0 0 0 22px #fee2e2; } }
 .mic + .note { position: relative; z-index: 1; margin-top: 12px; font-weight: bold; }   /* 輪の上に「どうぞ」などを見せる */
