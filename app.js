@@ -7,7 +7,7 @@
 
 const DEMO = /[?&]demo\b/.test(location.search);   // 確認用：キーなしで流れだけ動かす（点数はでたらめ）
 const STORE = 'eikaiwa.v2';
-const VERSION = '11（12/20）';   // 直したら index.html の ?v=（3つ）と sw.js の CACHE と一緒に上げる
+const VERSION = '12（12/21）';   // 直したら index.html の ?v=（3つ）と sw.js の CACHE と一緒に上げる
 
 // ───────── 小さな道具 ─────────
 const $ = (q) => document.querySelector(q);
@@ -26,6 +26,8 @@ function toast(msg, ms = 3500) {
   const t = $('#toast'); t.textContent = msg; t.classList.add('show');
   clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), ms);
 }
+// その知らせがまだ出ていたら消す（ほかの知らせに変わっていたら消さない）
+function hideToast(msg) { const t = $('#toast'); if (t.textContent === msg) { clearTimeout(toastTimer); t.classList.remove('show'); } }
 function busy(msg) {
   let b = $('.busy');
   if (!msg) { if (b) b.remove(); return; }
@@ -181,18 +183,35 @@ function addStars(p, n) {
 function markDay(p) { const t = today(); p.days[t] = p.days[t] || { stars: 0, n: 0 }; p.days[t].n++; }
 
 // ───────── 音（再生と録音） ─────────
+// iPhone でお手本の声が出ないことがあった（12/21 直した）。原因と手当て（マナーモードで鳴らないのは、そのままでよい。12/21 ユーザー）：
+//  ・マイクを開いたままだと通話の形になり、声がとても小さくなる → 録り終えたらすぐマイクを手放す
+//  ・音の仕組みが interrupted（中断）のまま戻らない → running でなければ、押したときに起こし直す
 const A = {
-  ctx: null, stream: null, nodes: null, chunks: [], rec: false, cur: null,
+  ctx: null, stream: null, nodes: null, chunks: [], rec: false, cur: null, seq: 0,
   unlock() {
-    if (!this.ctx) this.ctx = new (window.AudioContext || window.webkitAudioContext)();
-    if (this.ctx.state === 'suspended') this.ctx.resume();
+    if (!this.ctx || this.ctx.state === 'closed') this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    if (this.ctx.state !== 'running') { try { const r = this.ctx.resume(); if (r && r.catch) r.catch(() => {}); } catch (e) { /* 次に押したとき */ } }
     return this.ctx;
   },
-  stopPlay() { if (this.cur) { try { this.cur.stop(); } catch (e) { /* もう止まっている */ } this.cur = null; } },
+  // 音の仕組みが動き出すのを少し待つ（マイクを開いた直後の iPhone は止まっていることがある）
+  async wake() {
+    const ctx = this.unlock();
+    if (ctx.state !== 'running') await Promise.race([ctx.resume().catch(() => {}), sleep(800)]);
+    return ctx.state === 'running';
+  },
+  // seq を進めると、作っている途中の声は鳴らさない（画面を移った・録音を始めた・ほかの声を頼んだ）
+  stopPlay() { this.seq++; if (this.cur) { const s = this.cur; this.cur = null; try { s.stop(); } catch (e) { /* もう止まっている */ } } },
   play(buf) {
     const ctx = this.unlock(); this.stopPlay();
-    const s = ctx.createBufferSource(); s.buffer = buf; s.connect(ctx.destination); s.start(); this.cur = s;
-    return new Promise((r) => { s.onended = r; });
+    const s = ctx.createBufferSource(); s.buffer = buf; s.connect(ctx.destination); this.cur = s;
+    return new Promise((r) => {
+      let done = false;
+      const end = () => { if (done) return; done = true; if (this.cur === s) this.cur = null; r(); };
+      s.onended = end;
+      setTimeout(end, buf.duration * 1000 + 4000);   // 鳴らなかったときも待ち続けない
+      s.start();
+      setTimeout(() => { if (this.cur === s && ctx.state !== 'running') toast('音が止まっています。画面をもう一度押してから 🔊 を押してね'); }, 1500);
+    });
   },
   async micReady() {
     if (this.stream && this.stream.active) return;
@@ -228,13 +247,10 @@ const A = {
   },
   release() { if (this.stream) { this.stream.getTracks().forEach((t) => t.stop()); this.stream = null; } },
 };
-// 画面が隠れて1分たったらマイクを手放す（すぐ手放すと、ほかの窓から戻って押したとき出だしが録れない）
-let releaseTimer = 0;
-document.addEventListener('visibilitychange', () => {
-  clearTimeout(releaseTimer);
-  if (document.hidden) releaseTimer = setTimeout(() => { if (!A.rec) A.release(); }, 60000);
-});
-document.addEventListener('pointerdown', () => A.unlock(), { capture: true });
+// 画面が隠れたら、録音中でなければマイクを手放す
+document.addEventListener('visibilitychange', () => { if (document.hidden && !A.rec) A.release(); });
+// 押したとき（iPhone は指を離したとき）に音の仕組みを起こす。止まっていても、次に押せば戻る
+for (const ev of ['pointerdown', 'touchend', 'click', 'keydown']) document.addEventListener(ev, () => A.unlock(), { capture: true, passive: true });
 
 // ───────── 作った声を機器にしまう（IndexedDB。Azure の量の節約と、電波がないときの旅行中モードのため） ─────────
 const VDB = {
@@ -258,6 +274,10 @@ const VDB = {
     const db = await this.open(); if (!db) return;
     return new Promise((res) => { try { const tx = db.transaction('mp3', 'readwrite'); tx.objectStore('mp3').put(v, k); tx.oncomplete = res; tx.onerror = res; } catch (e) { res(); } });
   },
+  async del(k) {
+    const db = await this.open(); if (!db) return;
+    return new Promise((res) => { try { const tx = db.transaction('mp3', 'readwrite'); tx.objectStore('mp3').delete(k); tx.oncomplete = res; tx.onerror = res; } catch (e) { res(); } });
+  },
 };
 
 // ───────── Azure：声と発音の評価 ─────────
@@ -266,51 +286,111 @@ function speechConfig() {
   if (!window.SpeechSDK) throw new Error('音声の部品を読み込めませんでした。ネットにつながっているか確かめてください');
   return SpeechSDK.SpeechConfig.fromSubscription(S.settings.azureKey.trim(), S.settings.azureRegion.trim());
 }
-const voiceCache = new Map();
+const voiceCache = new Map();   // 鳴らせる形に直した声（開いている間だけ）
+const voiceWork = new Map();    // 作っている途中の声（同じ声を二重に頼まない）
 const voiceKey = (text, slow, voice) => voice + '|' + (slow ? 1 : 0) + '|' + text;
-// 声のデータ（mp3）を、しまった物から、なければ Azure で作ってしまう
-async function voiceData(text, slow, voice) {
+// 声のデータ（mp3）を、しまった物から、なければ Azure で作ってしまう。patient：混んでいても長めに待って作る（まとめて保存するとき）
+async function voiceData(text, slow, voice, patient) {
   const key = voiceKey(text, slow, voice);
   let ab = await VDB.get(key);
-  if (!ab) {
+  if (!ab || !ab.byteLength) {
     if (!hasAzure()) throw new Error('お手本の声には Azure のキーが要ります（おとなの設定）');
-    ab = await synth(text, slow, voice);
+    ab = await synth(text, slow, voice, patient);
     await VDB.put(key, ab);
   }
   return ab;
 }
+const decode = (ab) => new Promise((res, rej) => {
+  try { const r = A.unlock().decodeAudioData(ab.slice(0), res, rej); if (r && r.catch) r.catch(rej); } catch (e) { rej(e); }
+});
+// 鳴らせる形の声を用意する（壊れた声がしまってあったら、消して作り直す）
+function voiceBuf(text, slow, voice) {
+  const key = voiceKey(text, slow, voice);
+  if (voiceCache.has(key)) return Promise.resolve(voiceCache.get(key));
+  if (!voiceWork.has(key)) {
+    voiceWork.set(key, (async () => {
+      let buf;
+      try { buf = await decode(await voiceData(text, slow, voice)); }
+      catch (e) {
+        if (/Azure|キー|部品/.test(e.message || '')) throw e;
+        await VDB.del(key);
+        try { buf = await decode(await voiceData(text, slow, voice)); }
+        catch (e2) { if (/Azure|キー|部品/.test(e2.message || '')) throw e2; throw new Error('声のデータが読めませんでした。もう一度押してください'); }
+      }
+      voiceCache.set(key, buf);
+      return buf;
+    })().finally(() => voiceWork.delete(key)));
+  }
+  return voiceWork.get(key);
+}
+const WAIT_MSG = '🔊 声を用意しています…';
 async function speak(text, { slow = false, voice } = {}) {
   voice = voice || S.settings.voice;
+  A.unlock();   // 押した直後（まだ「押した」扱いのうち）に音の仕組みを起こしておく。声の用意を待ったあとでは、iPhone は起こせない
+  const seq = ++A.seq;
   if (DEMO) return demoSpeak(text, slow);
   const key = voiceKey(text, slow, voice);
-  let buf = voiceCache.get(key);
-  if (!buf) {
-    const ab = await voiceData(text, slow, voice);
-    buf = await A.unlock().decodeAudioData(ab.slice(0));
-    voiceCache.set(key, buf);
-  }
+  const tm = voiceCache.has(key) ? 0 : setTimeout(() => toast(WAIT_MSG, 20000), 600);
+  let buf;
+  try { buf = await voiceBuf(text, slow, voice); } finally { clearTimeout(tm); hideToast(WAIT_MSG); }
+  if (seq !== A.seq) return;   // 待っている間に、ほかの声を頼んだか、画面を移った
   return A.play(buf);
 }
-const say = (text, opt) => speak(text, opt).catch((e) => toast(e.message));
-function synth(text, slow, voice) {
+const say = (text, opt) => speak(text, opt).catch((e) => toast(e.message || String(e), 6000));
+// 次に鳴らす声を先に作っておく（待ち時間を減らす）。失敗しても何も言わない
+function prefetch(text, voice) { if (!DEMO && hasAzure() && text) voiceBuf(text, false, voice || S.settings.voice).catch(() => {}); }
+
+// 声を作る道具は使い回す（毎回つなぎ直すと1〜2秒かかる）。キーが変わったり失敗したりしたら作り直す
+let synObj = null, synSig = '';
+function synthesizer() {
+  const sig = S.settings.azureKey.trim() + '|' + S.settings.azureRegion.trim();
+  if (synObj && synSig === sig) return synObj;
+  dropSynth();
   const c = speechConfig();
   c.speechSynthesisOutputFormat = SpeechSDK.SpeechSynthesisOutputFormat.Audio24Khz48KBitRateMonoMp3;
-  const syn = new SpeechSDK.SpeechSynthesizer(c, null);
+  synObj = new SpeechSDK.SpeechSynthesizer(c, null); synSig = sig;
+  return synObj;
+}
+function dropSynth() { if (synObj) { const s = synObj; synObj = null; try { s.close(); } catch (e) { /* もう閉じている */ } } }
+function synthOnce(text, slow, voice) {
+  const syn = synthesizer();
   const lang = voice.split('-').slice(0, 2).join('-');
   const ssml = `<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="${lang}"><voice name="${voice}">` +
     `<prosody rate="${slow ? '-35%' : '-8%'}">${esc(text)}</prosody></voice></speak>`;
   return new Promise((res, rej) => {
-    syn.speakSsmlAsync(ssml, (r) => {
-      syn.close();
-      if (r.reason === SpeechSDK.ResultReason.SynthesizingAudioCompleted) res(r.audioData);
-      else rej(new Error(azureErr(r.errorDetails)));
-    }, (e) => { syn.close(); rej(new Error(azureErr(e))); });
+    let done = false;
+    const fin = (err, ab) => { if (done) return; done = true; clearTimeout(t); if (err) { if (synObj === syn) dropSynth(); rej(err); } else res(ab); };
+    const t = setTimeout(() => fin(new Error('Azure から返事がありませんでした。ネットにつながっているか確かめてください')), 20000);
+    try {
+      syn.speakSsmlAsync(ssml, (r) => {
+        if (r.reason === SpeechSDK.ResultReason.SynthesizingAudioCompleted && r.audioData && r.audioData.byteLength) fin(null, r.audioData);
+        else fin(new Error(azureErr(r.errorDetails || '声のデータが空でした')));
+      }, (e) => fin(new Error(azureErr(e))));
+    } catch (e) { fin(new Error(azureErr(e && e.message))); }
   });
+}
+// 頼むのは1つずつ順に（重ねて頼んだまま道具を作り直すと、後ろの頼みが返ってこないことがある）
+let synChain = Promise.resolve();
+function synthQueued(text, slow, voice) { const r = synChain.then(() => synthOnce(text, slow, voice)); synChain = r.catch(() => {}); return r; }
+// 失敗したら作り直す。Azure の無料の量（F0）は1分に20回ほどまでなので、混んでいたら少し待ってからもう一度
+async function synth(text, slow, voice, patient) {
+  let last;
+  for (let i = 0; i < (patient ? 8 : 4); i++) {
+    try { return await synthQueued(text, slow, voice); } catch (e) {
+      last = e;
+      if (/キーか地域/.test(e.message)) throw e;   // キーの間違いは何度やっても同じ
+      if (/使いすぎ/.test(e.message)) {
+        if (!patient) toast('Azure が混んでいます。少し待ってから鳴らします…', 8000);
+        await sleep(patient ? 15000 : 3000 * (i + 1));
+      } else await sleep(400);
+    }
+  }
+  throw last;
 }
 function azureErr(d) {
   d = String(d || '');
   if (/401|1006|authentication|Unauthorized/i.test(d)) return 'Azure のキーか地域が違うようです（おとなの設定）';
-  if (/429|quota|Throttl/i.test(d)) return 'Azure の無料の量を使い切ったか、使いすぎです。少し待ってください';
+  if (/429|quota|Throttl|too many/i.test(d)) return 'Azure の無料の量を使い切ったか、使いすぎです。少し待ってください';
   return 'Azure につながりませんでした：' + d.slice(0, 120);
 }
 
@@ -626,6 +706,17 @@ function arrive() {
     if (it.pos == null) { it.pos = 0; it.showJa = {}; it.sub = freshState(); }
     render(); talkArrive();
   }
+  prefetchNext();
+}
+// 次の練習で最初に鳴る声を、先に作っておく
+function prefetchNext() {
+  const nx = V.q && V.q[V.i + 1], p = me(); if (!nx) return;
+  if (nx.type === 'new') { const c = cardFor(p, CARD[nx.cid]); if (c) prefetch(c.en); }
+  else if (nx.type === 'listen') { const c = cardFor(p, CARD[nx.cid]); if (c) prefetch(c.en, nx.voice); }
+  else if (nx.type === 'talk') {
+    const st = COURSE.find((s) => s.id === nx.sid), l = st && talkLines(p, st)[0];
+    if (l && l.role === 't') prefetch(l.en, st.partner);
+  }
 }
 function runView() {
   const it = curItem(), p = me();
@@ -682,7 +773,7 @@ function cardBody(st, c, p, compact) {
       <button class="btn sub" data-act="mine">▶ 自分の声</button><button class="btn sub" data-act="play">🔊 お手本</button></div>
     <div class="spacer"></div>
     ${j.pass ? `<button class="btn green" data-act="next">次へ ▶</button><button class="link" data-act="again">もう一回言ってみる</button>`
-      : `${micBtn('もう一度（押しながら）')}${giveUp ? `<button class="btn sub" data-act="next">次へ進む${compact ? '' : '（明日もう一度出るよ）'}</button>` : '<button class="link" data-act="next">次へ進む</button>'}`}`;
+      : `${micBtn('もう一度（押しながら）')}${st.passed ? '<button class="btn green" data-act="next">次へ ▶</button>' : giveUp ? `<button class="btn sub" data-act="next">次へ進む${compact ? '' : '（明日もう一度出るよ）'}</button>` : '<button class="link" data-act="next">次へ進む</button>'}`}`;
 }
 // お手本の英文の単語に、測った点で色をつける
 function alignWords(en, words) {
@@ -970,11 +1061,12 @@ function pickChoice(id) {
 async function saveVoices(p) {
   if (!hasAzure()) { toast('声を作るには Azure のキーが要ります（おとなの設定）'); return; }
   const list = Object.values(CARD).filter((c) => c.trip).map((c) => cardFor(p, c)).filter(Boolean);
-  let n = 0;
+  let n = 0, bad = 0;
   try {
-    for (const c of list) { busy(`声を保存しています… ${++n} / ${list.length}`); if (!DEMO) await voiceData(c.en, false, S.settings.voice); }
+    for (const c of list) { busy(`声を保存しています… ${++n} / ${list.length}`); if (!DEMO) { try { await voiceData(c.en, false, S.settings.voice, true); } catch (e) { if (/キーか地域|部品/.test(e.message)) throw e; bad++; } } }
   } finally { busy(); }
-  toast(`${list.length}個の声を保存しました。電波がなくても鳴らせます`);
+  // Azure の無料の量（1分に20回ほど）を越えると待ちながら作るので、全部で数分かかることがある
+  toast(bad ? `${list.length - bad}個の声を保存しました。${bad}個は作れなかったので、あとでもう一度押してください` : `${list.length}個の声を保存しました。電波がなくても鳴らせます`, 6000);
 }
 
 // マイクのボタン：押している間だけ録る
@@ -989,9 +1081,10 @@ function bindMic(b) {
     if (waiting) { b.textContent = '⏳'; if (note) note.textContent = '準備中…まだ話さないでね'; }
     try {
       await A.micReady();
+      await A.wake();   // マイクを開いた直後は音の仕組みが止まっていることがある。動いてから「どうぞ」にする
       b.textContent = '🎤';
-      // 許可を聞かれている間に指を離したときは録らない
-      if (!on) { if (note) note.textContent = b.dataset.label; toast('マイクが使えるようになったよ。もう一度押したまま話してね'); return; }
+      // 準備の間（許可を聞かれている間も）に指を離したときは録らない
+      if (!on) { A.release(); if (note) note.textContent = b.dataset.label; toast('🔴 が出るまで押したまま待って、それから話してね'); return; }
       A.start(); ready = true; b.classList.add('on');
       if (note) note.textContent = '🔴 どうぞ、話してね';
     } catch (er) { b.textContent = '🎤'; on = false; if (note) note.textContent = b.dataset.label; toast('マイクが使えません。設定でマイクを許可してください'); }
@@ -1001,6 +1094,7 @@ function bindMic(b) {
     if (note) note.textContent = b.dataset.label;
     if (!ready) return;
     const rec = A.stop();
+    A.release();   // マイクを開いたままだと、iPhone ではお手本の声がとても小さくなる
     if (rec.sec < 0.4) { toast('短すぎたよ。押したまま話して、言い終わってから離してね'); return; }
     await scoreIt(rec);
   };
@@ -1012,10 +1106,11 @@ function bindMic(b) {
 async function scoreIt(rec) {
   const t = target(); if (!t) return;
   const st = t.st, c = t.c, p = me();
+  const back = st.stage === 'think' ? 'think' : 'model';   // 測れなかったときに戻す所（おさらいで答えを見せてしまわない）
   Object.assign(st, { stage: 'result', res: null, judge: null, comment: '', focus: null, mine: rec.buf });
   render();
   let r;
-  try { r = await assess(rec.pcm, c.en); } catch (e) { toast(e.message, 6000); st.stage = 'model'; render(); return; }
+  try { r = await assess(rec.pcm, c.en); } catch (e) { toast(e.message, 6000); if (target() && target().st === st) { st.stage = back; render(); } return; }
   if (!target() || target().st !== st) return;   // その間にほかの画面へ行った
   const j = judge(r, p);
   st.res = r; st.judge = j;
