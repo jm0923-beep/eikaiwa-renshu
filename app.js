@@ -7,7 +7,7 @@
 
 const DEMO = /[?&]demo\b/.test(location.search);   // 確認用：キーなしで流れだけ動かす（点数はでたらめ）
 const STORE = 'eikaiwa.v2';
-const VERSION = '25（12/21）';   // 直したら index.html の ?v=（3つ）と sw.js の CACHE と一緒に上げる
+const VERSION = '26（12/21）';   // 直したら index.html の ?v=（3つ）と sw.js の CACHE と一緒に上げる
 
 // ───────── 小さな道具 ─────────
 const $ = (q) => document.querySelector(q);
@@ -996,9 +996,11 @@ function worstWords(r) {
 function listenBody(it, p) {
   const c = cardFor(p, CARD[it.cid]);
   const hk = /en-HK/.test(it.voice);
-  return `<button class="btn main play" data-act="lplay">🔊</button>
+  // 何の練習で、何をすればよいかを先に見せる（12/21 ユーザー「何て言ったかな？だけでは分からない」・版26）
+  return `<div class="kind lis">👂 聞き取り：英語を聞いて、意味を当てよう</div>
+    <button class="btn main play" data-act="lplay">🔊</button>
     <div class="note">${hk ? '香港の人の英語' : voiceName(it.voice) + 'の声'}・<button class="link inline" data-act="lslow">ゆっくり</button></div>
-    <div class="ja">何て言ったかな？</div>
+    <div class="ja">🔊で英語を聞いて、<br>合う意味を下の3つから選んでね</div>
     <div class="choices">${it.opts.map((id) => {
       const o = cardFor(p, CARD[id]);
       const cls = it.done && id === it.cid ? 'right' : it.wrong.includes(id) ? 'wrong' : '';
