@@ -7,7 +7,7 @@
 
 const DEMO = /[?&]demo\b/.test(location.search);   // 確認用：キーなしで流れだけ動かす（点数はでたらめ）
 const STORE = 'eikaiwa.v2';
-const VERSION = '22（12/21）';   // 直したら index.html の ?v=（3つ）と sw.js の CACHE と一緒に上げる
+const VERSION = '23（12/21）';   // 直したら index.html の ?v=（3つ）と sw.js の CACHE と一緒に上げる
 
 // ───────── 小さな道具 ─────────
 const $ = (q) => document.querySelector(q);
@@ -398,6 +398,8 @@ async function speak(text, { slow = false, voice } = {}) {
   let buf;
   try { buf = await voiceBuf(text, slow, voice); } finally { clearTimeout(tm); hideToast(WAIT_MSG); }
   if (seq !== A.seq) return;   // 待っている間に、ほかの声を頼んだか、画面を移った
+  // マイクを手放した直後の iPhone は、音の仕組みがしばらく止まっている。動き出すのを少し待ってから鳴らす（版23）
+  if (A.ctx && A.ctx.state !== 'running') { await A.wake(1500); if (seq !== A.seq) return; }
   return A.play(buf);
 }
 const say = (text, opt) => speak(text, opt).catch((e) => toast(e.message || String(e), 6000));
@@ -916,6 +918,7 @@ const ASK = {
   stop: '聞き取れなかったよ。マイクの近くで、少し大きな声で言ってみてね。🎤を押すと、もう一度聞くよ。',
   think: '思い出せたら、🎤を押して言ってね。💡ヒントや🔊答えを聞いてもいいよ。',
   tap: 'マイクの準備ができなかったよ。もう一度🎤を押してね。',
+  ready: 'マイクが使えるようになったよ。言うときに、もう一度🎤を押してね。',
 };
 const askBub = (st) => (st.ask && ASK[st.ask] ? `<div class="bub"><span class="f">🦉</span><span>${ASK[st.ask]}</span></div>` : '');
 
@@ -1288,7 +1291,9 @@ const LS = { tok: 0, st: null, phase: null };   // phase：'prep' 準備中／'g
 // いまの「聞く」をやめる。新しい番号を返す（その番号のまま進んだ流れだけが続けてよい）
 function stopListen() {
   LS.tok++;
-  if (LS.phase) { LS.phase = null; LS.st = null; A.endListen('cancel'); paintMic(); }
+  // 版23：マイクもすぐ手放す。準備中（音の仕組みを待つ3秒）に 🔊 を押すと、マイクが開いたままお手本が鳴り、
+  // iPhone では声がほとんど聞こえなかった（12/21「おさらいの一発目で聞く・ゆっくりを押しても反応しない」）
+  if (LS.phase) { LS.phase = null; LS.st = null; A.endListen('cancel'); A.release(); paintMic(); }
   return LS.tok;
 }
 async function autoListen(tok = stopListen()) {
@@ -1296,9 +1301,15 @@ async function autoListen(tok = stopListen()) {
   const st = t.st;
   const live = () => tok === LS.tok && target() && target().st === st;
   LS.st = st; LS.phase = 'prep'; paintMic();
+  // 版23：🎤 を押して許可の窓が出たときは、許可したあと、すぐには聞かない（12/21 ユーザー「許可を求めると、いきなり発音の待機状態になる」）
+  const first = !DEMO && !(await micGranted());
   try {
-    if (!DEMO) { await A.micReady(); await A.wake(); }
+    if (!DEMO) { await A.micReady(); micOk = true; if (first) throw 'ready'; await A.wake(); }
   } catch (er) {
+    if (er === 'ready') {
+      if (live()) { LS.phase = null; LS.st = null; A.release(); st.ask = 'ready'; render(); } else if (!LS.phase) A.release();
+      return;
+    }
     if (live()) { LS.phase = null; LS.st = null; paintMic(); toast('マイクが使えません。設定でマイクを許可してください'); }
     if (!LS.phase) A.release();
     return;
@@ -1419,7 +1430,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
 // 開いたとき・画面に戻ったときに、公開中の index.html を手元に残った物を使わずに見て、版が新しければ読み直す。
 // 練習の途中では読み直さず、ホームか「だれが練習する？」に戻ったときに読み直す
 const MY_V = ((/app\.js\?v=(\d+)/.exec(Array.from(document.scripts).map((s) => s.src).join(' ')) || [])[1]) || '';
-let newVer = '';
+let newVer = '', reloading = false;
 async function checkUpdate() {
   if (DEMO || !MY_V || newVer) return;
   try {
@@ -1432,11 +1443,49 @@ function loadNew() {
   // 同じ版へ何度も読み直さない（公開がまだ途中のときなど）
   if (sessionStorage.getItem('eikaiwa.reload') === newVer) return false;
   sessionStorage.setItem('eikaiwa.reload', newVer);
+  reloading = true;
   location.replace(location.pathname + '?u=' + newVer);   // 名前を変えて、手元に残った古い index.html を使わせない
   return true;
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
 window.addEventListener('pageshow', () => checkUpdate());
+
+// ───────── 開いたときにマイクの許可を求める（版23） ─────────
+// 12/21 ユーザー「マイクが許可されないと全体の動きがおかしくなる。開いた時点で許可させて」。
+// 練習の途中（🎤 を初めて押したとき）に許可の窓が出ると、iPhone は音の仕組みが止まり、お手本の声が鳴らなくなることがあった。
+// そこで、音の仕組みを作る前（開いた直後）に一度だけ許可を求め、すぐマイクを手放す（開いたままだと声が小さくなる）。
+// 許可の窓は機器が出すもので、アプリから「許可」を押すことはできない。もう許可・拒否が決まっていれば何も出さない
+let micOk = false;   // この画面を開いてから、マイクを一度でも使えたか
+async function micGranted() {
+  if (micOk) return true;
+  try { if (navigator.permissions && navigator.permissions.query) return (await navigator.permissions.query({ name: 'microphone' })).state === 'granted'; } catch (e) { /* 調べられない */ }
+  return false;
+}
+async function askMic() {
+  if (DEMO || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
+  try {
+    if (navigator.permissions && navigator.permissions.query) {
+      const q = await navigator.permissions.query({ name: 'microphone' });
+      if (q.state === 'granted') { micOk = true; return; }
+      if (q.state === 'denied') { toast('マイクが許可されていません。発音を判定するには、機器の設定でマイクを許可してください', 8000); return; }
+    }
+  } catch (e) { /* 調べられない機器では、そのまま求める */ }
+  if (A.stream || LS.phase) return;   // もう 🎤 を押して開いている
+  try {
+    const st = await navigator.mediaDevices.getUserMedia({ audio: true });
+    st.getTracks().forEach((t) => t.stop());
+    micOk = true;
+  } catch (e) {
+    toast('マイクが許可されていません。発音を判定するには、機器の設定でマイクを許可してください', 8000);
+  }
+}
 
 if (me()) V = { name: 'who' };
 render();
+// 新しい版へ読み直すときは、読み直したあとで求める（許可の窓が2回出ないように）
+checkUpdate().finally(() => { if (!reloading) askMic(); });
+// ほかのアプリから戻ったとき（iPhone ではホーム画面のアイコンを押し直したときもこれ）も、開いたときと同じにする。
+// iPhone は離れている間に許可を忘れることがあり、そのままだと練習の途中で 🎤 を押したときに許可の窓が出るため
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) return;
+  checkUpdate().finally(() => { if (!reloading && !LS.phase) { micOk = false; askMic(); } });
+});
