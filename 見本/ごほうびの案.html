@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>星を集める楽しみ（ごほうび）の案（12/21）</title>
+<style>
+  body { margin: 0; background: #e8edf3; font-family: "Hiragino Maru Gothic ProN", "BIZ UDPGothic", "Yu Gothic UI", sans-serif; color: #1f2937; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 24px 20px 60px; }
+  h1 { font-size: 22px; margin: 0 0 6px; }
+  h2 { font-size: 19px; margin: 40px 0 10px; border-left: 6px solid #0284c7; padding-left: 10px; }
+  h2 .tag { font-size: 13px; background: #fde047; color: #713f12; border-radius: 8px; padding: 2px 8px; margin-left: 8px; vertical-align: middle; }
+  p.lead, .memo { font-size: 14.5px; line-height: 1.8; }
+  .memo { background: #fff; border-radius: 12px; padding: 12px 16px; margin: 10px 0 14px; }
+  .memo b { color: #075985; }
+  .memo ul { margin: 4px 0; padding-left: 20px; }
+  .phones { display: flex; flex-wrap: wrap; gap: 22px; align-items: flex-start; }
+  .ph { width: 300px; }
+  .cap { font-size: 13px; font-weight: bold; margin-bottom: 6px; color: #334155; }
+  .cap span { font-weight: normal; color: #64748b; display: block; margin-top: 2px; line-height: 1.5; }
+  .scr { width: 300px; height: 600px; background: #fffdf7; border-radius: 34px; border: 9px solid #111827; overflow: hidden; display: flex; flex-direction: column; position: relative; }
+  .top { background: #0284c7; color: #fff; padding: 22px 14px 10px; display: flex; align-items: center; gap: 8px; font-weight: bold; font-size: 14px; }
+  .top .t { flex: 1; }
+  .top .x { background: rgba(255,255,255,.2); border-radius: 9px; padding: 3px 8px; font-size: 12px; font-weight: normal; }
+  .bd { flex: 1; padding: 11px 13px; display: flex; flex-direction: column; gap: 8px; font-size: 13.5px; overflow: hidden; }
+  .row { display: flex; gap: 8px; } .row > * { flex: 1; }
+  .b { border-radius: 16px; padding: 11px 6px; text-align: center; font-weight: bold; font-size: 14px; background: #e0f2fe; color: #075985; }
+  .b.main { background: #0284c7; color: #fff; font-size: 17px; padding: 13px 6px; box-shadow: 0 4px 0 #075985; }
+  .b.main small { display: block; font-weight: normal; font-size: 11.5px; margin-top: 2px; }
+  .b.green { background: #16a34a; color: #fff; box-shadow: 0 4px 0 #166534; }
+  .b.y { background: #fde047; color: #713f12; }
+  .b.gold { background: linear-gradient(#fde047, #f59e0b); color: #713f12; box-shadow: 0 4px 0 #b45309; font-size: 16px; }
+  .note { font-size: 12px; color: #64748b; text-align: center; line-height: 1.6; }
+  .stat { display: flex; gap: 6px; } .stat div { flex: 1; background: #fff; border: 2px solid #e2e8f0; border-radius: 14px; text-align: center; padding: 6px 2px; font-size: 11px; color: #475569; }
+  .stat b { display: block; font-size: 19px; color: #0f172a; }
+  .lbl { font-size: 12px; color: #475569; font-weight: bold; }
+  .st { display: flex; align-items: center; gap: 8px; background: #fff; border: 2px solid #e2e8f0; border-radius: 12px; padding: 5px 9px; font-size: 12.5px; }
+  .st.now { border-color: #0284c7; background: #f0f9ff; font-weight: bold; }
+  .st.lock { opacity: .45; } .st .n { flex: 1; } .st small { color: #64748b; font-weight: normal; }
+  .new { outline: 3px dashed #ef4444; outline-offset: 3px; border-radius: 14px; position: relative; }
+  .new::after { content: "ここが増える"; position: absolute; right: -4px; top: -14px; background: #ef4444; color: #fff; font-size: 10px; font-weight: bold; padding: 1px 6px; border-radius: 6px; }
+  .rw { background: #fff7ed; border: 2px solid #fdba74; border-radius: 14px; padding: 8px 10px; font-size: 13px; }
+  .rw b { color: #9a3412; }
+  .rw small { color: #9a3412; font-size: 11.5px; }
+  .meter { height: 10px; background: #fed7aa; border-radius: 6px; overflow: hidden; margin: 5px 0 3px; }
+  .meter i { display: block; height: 100%; background: #f97316; }
+  .praise { font-size: 22px; font-weight: bold; text-align: center; color: #16a34a; }
+  .pic { font-size: 54px; text-align: center; line-height: 1.1; }
+  .tip { background: #f0fdf4; border: 2px solid #bbf7d0; border-radius: 14px; padding: 8px 10px; font-size: 12.5px; line-height: 1.7; }
+  .got { background: #fffbeb; border: 3px solid #fbbf24; border-radius: 16px; padding: 10px; text-align: center; }
+  .got .e { font-size: 52px; line-height: 1.15; }
+  .got b { font-size: 16px; color: #92400e; display: block; }
+  .got small { color: #92400e; font-size: 12px; }
+  .spacer { flex: 1; }
+  /* シール帳 */
+  .board { border-radius: 16px; padding: 10px 8px 12px; background: linear-gradient(#fee2e2, #fef3c7); border: 3px solid #fca5a5; }
+  .board .bt { text-align: center; font-weight: bold; color: #9f1239; font-size: 14px; margin-bottom: 6px; }
+  .slots { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  .slot { aspect-ratio: 1; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 28px; background: #fff; box-shadow: 0 2px 0 rgba(0,0,0,.12); }
+  .slot.empty { background: rgba(255,255,255,.5); border: 2px dashed #f9a8d4; color: #f9a8d4; font-size: 16px; font-weight: bold; box-shadow: none; }
+  .slot.sel { outline: 3px solid #0284c7; }
+  .word { background: #fff; border: 2px solid #bae6fd; border-radius: 12px; padding: 7px 10px; display: flex; align-items: center; gap: 8px; }
+  .word .e { font-size: 28px; } .word b { font-size: 18px; color: #0c4a6e; } .word span { flex: 1; font-size: 12px; color: #475569; }
+  .word .s { background: #0284c7; color: #fff; border-radius: 10px; padding: 5px 8px; font-size: 15px; }
+  .pages { display: flex; flex-direction: column; gap: 4px; }
+  .pg { display: flex; gap: 6px; align-items: center; font-size: 12px; background: #fff; border-radius: 10px; padding: 4px 8px; border: 2px solid #e2e8f0; }
+  .pg.now { border-color: #f472b6; font-weight: bold; } .pg.lock { opacity: .45; } .pg span { flex: 1; }
+  /* すごろく */
+  .strip { display: flex; align-items: center; gap: 0; margin: 6px 0 2px; }
+  .strip .sp { width: 30px; height: 30px; border-radius: 50%; background: #fff; border: 2px solid #fdba74; display: flex; align-items: center; justify-content: center; font-size: 15px; flex: none; position: relative; }
+  .strip .sp.done { background: #ffedd5; }
+  .strip .sp.lock { opacity: .4; }
+  .strip .sp.me::before { content: "🧒"; position: absolute; top: -17px; font-size: 15px; }
+  .strip .ln { flex: 1; height: 3px; background: #fdba74; }
+  .road { display: flex; flex-direction: column; gap: 0; }
+  .spot { display: flex; align-items: center; gap: 9px; padding: 3px 4px; font-size: 12.5px; }
+  .spot .c { width: 36px; height: 36px; border-radius: 50%; background: #ffedd5; border: 3px solid #fb923c; display: flex; align-items: center; justify-content: center; font-size: 19px; flex: none; }
+  .spot.lock .c { background: #f1f5f9; border-color: #cbd5e1; filter: grayscale(1); opacity: .6; }
+  .spot.lock { color: #94a3b8; }
+  .spot.me .c { border-color: #0284c7; box-shadow: 0 0 0 4px #bae6fd; }
+  .spot .n { flex: 1; } .spot small { color: #64748b; }
+  .vline { width: 3px; height: 8px; background: #fdba74; margin-left: 21px; }
+  .vline.lock { background: #e2e8f0; }
+  /* ガチャ図鑑 */
+  .capsule { width: 120px; height: 120px; margin: 4px auto 0; border-radius: 50%; background: linear-gradient(180deg, #f472b6 0 50%, #fff 50% 100%); border: 4px solid #be185d; display: flex; align-items: center; justify-content: center; font-size: 48px; box-shadow: 0 6px 0 #9d174d; }
+  .rare { display: inline-block; background: #fef08a; color: #854d0e; border-radius: 8px; font-size: 11px; padding: 1px 7px; font-weight: bold; }
+  .grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
+  .cell { aspect-ratio: 1; border-radius: 10px; background: #fff; border: 2px solid #e2e8f0; display: flex; align-items: center; justify-content: center; font-size: 22px; }
+  .cell.q { background: #f1f5f9; color: #cbd5e1; font-size: 16px; font-weight: bold; }
+  .cell.r { border-color: #f59e0b; background: #fffbeb; }
+  .gl { font-size: 11.5px; font-weight: bold; color: #475569; margin-top: 2px; }
+  /* 比べる表・星の数え方 */
+  table { border-collapse: collapse; width: 100%; background: #fff; border-radius: 12px; overflow: hidden; font-size: 13.5px; }
+  th, td { border: 1px solid #e2e8f0; padding: 8px 10px; text-align: left; vertical-align: top; line-height: 1.6; }
+  th { background: #f1f5f9; }
+  .opts { display: flex; flex-wrap: wrap; gap: 14px; }
+  .opt { flex: 1; min-width: 280px; background: #fff; border-radius: 14px; padding: 12px 14px; font-size: 13.5px; line-height: 1.7; border: 3px solid #e2e8f0; }
+  .opt h3 { margin: 0 0 6px; font-size: 15.5px; }
+  .opt.rec { border-color: #16a34a; }
+  .opt.rec h3::after { content: "おすすめ"; font-size: 11px; background: #16a34a; color: #fff; border-radius: 6px; padding: 1px 6px; margin-left: 6px; vertical-align: middle; }
+  .ex { background: #f8fafc; border-radius: 10px; padding: 6px 10px; margin-top: 6px; font-size: 12.5px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>星を集める楽しみ（ごほうび）の案 ― 子どもだけ</h1>
+  <p class="lead">星を集めると、香港につながる「何か」がもらえて、出発の日までに完成していく形を3つ考えました。<b>どれか1つ</b>を選んでください（組み合わせたい所があれば、それも言ってください）。<br>
+  まだ作っていません。下の画面は見本です（iPhone の大きさ）。</p>
+
+  <div class="memo"><b>3つの案に共通すること</b>
+    <ul>
+      <li><b>子ども（おとなの設定で「子ども」にした人）だけ</b>に出ます。おとなのホームと練習の画面は、今のまま何も変わりません。</li>
+      <li><b>練習の流れは変えません。</b>ごほうびが出るのは、<b>ホーム</b>と<b>「今日の練習 おわり」の画面</b>だけです。練習の途中で止めたり、割りこんだりしません。</li>
+      <li>星は<b>使ってもへりません</b>。「⭐ 星」の合計はたまる一方で、決まった数に届くたびにもらえます。</li>
+      <li><b>今までにためた星も数えます。</b>作った版を開いたとき、すでにたまっている分は、ホームでまとめてもらえます。</li>
+      <li>もらった物は、人ごとの記録に入ります。開き直しても残り、設定の「写す／取り込む」で別の機器にも移ります。</li>
+      <li>ペースの目安：今の数え方だと、子どもは1日の練習で星が<b>だいたい15〜25こ</b>たまります。出発（4/1）まで約100日なので、<b>毎日続けると出発のころに全部そろう</b>数にしています。</li>
+    </ul>
+  </div>
+
+  <!-- ───────── 案A ───────── -->
+  <h2>案A　香港シール帳（台紙が完成していく）</h2>
+  <div class="memo">
+    星が<b>20こ</b>たまるたびにシールが1枚もらえて（だいたい1日1枚）、香港の場面の台紙にはっていきます。台紙は<b>8枚</b>（1枚に10か所）。1枚うまると「完成！」で次の台紙へ。<br>
+    台紙：①ビクトリア・ハーバーの夜景 ②飲茶のお店 ③トラムと2階建てバス ④スターフェリー ⑤ピーク（山の上） ⑥お店と市場 ⑦ディズニー ⑧空港と飛行機<br>
+    シールを押すと、その英語（dumplings など）がお手本の声で聞けます。<b>形がはっきりしていて、「あと何枚で完成」が分かりやすい</b>案です。
+  </div>
+  <div class="phones">
+    <div class="ph"><div class="cap">A-1 ホーム<span>星の下に「シール帳」が1つ増えます。押すとシール帳が開きます。</span></div>
+      <div class="scr"><div class="top"><span class="t">🐼 ○○さん、こんにちは！</span><span class="x">交代</span></div>
+        <div class="bd">
+          <div class="stat"><div>✈ 香港まで<b>101日</b></div><div>🔥 続けて<b>5日</b></div><div>⭐ 星<b>87</b></div></div>
+          <div class="rw new">📒 シール帳　<b>②飲茶のお店　4/10</b><div class="meter"><i style="width:35%"></i></div><small>次のシールまで、あと <b>13⭐</b></small></div>
+          <div class="b main">▶ 今日の練習<small>おさらい 6・新しい言葉 4</small></div>
+          <div class="lbl">🗺 香港への道</div>
+          <div class="st"><span>👋</span><span class="n">あいさつ</span><small>✅ 6/6</small></div>
+          <div class="st now"><span>🙏</span><span class="n">ていねいな言葉</span><small>3/6</small></div>
+          <div class="st lock"><span>🔢</span><span class="n">数 1〜5</span><small>🔒</small></div>
+          <div class="spacer"></div>
+          <div class="row"><div class="b y">🧳 旅行で使う</div><div class="b">🎧 聞くだけ</div></div>
+        </div></div></div>
+    <div class="ph"><div class="cap">A-2 シール帳<span>はったシールを押すと、英語が聞けます。まだの所は「？」。</span></div>
+      <div class="scr"><div class="top"><span class="x">◀ 戻る</span><span class="t">📒 シール帳</span></div>
+        <div class="bd">
+          <div class="board"><div class="bt">② 飲茶のお店　4/10</div>
+            <div class="slots">
+              <div class="slot sel">🥟</div><div class="slot">🍵</div><div class="slot">🥢</div><div class="slot">🫖</div><div class="slot empty">？</div>
+              <div class="slot empty">？</div><div class="slot empty">？</div><div class="slot empty">？</div><div class="slot empty">？</div><div class="slot empty">？</div>
+            </div></div>
+          <div class="word"><span class="e">🥟</span><div style="flex:1"><b>dumplings</b><br><span>ぎょうざ・シュウマイの仲間</span></div><span class="s">🔊</span></div>
+          <div class="lbl">台紙</div>
+          <div class="pages">
+            <div class="pg"><span>🌃 ① ビクトリア・ハーバー</span>✅ 完成</div>
+            <div class="pg now"><span>🥟 ② 飲茶のお店</span>4/10</div>
+            <div class="pg lock"><span>🚋 ③ トラムと2階建てバス</span>🔒</div>
+            <div class="pg lock"><span>⛴ ④ スターフェリー</span>🔒</div>
+            <div class="pg lock"><span>…（全部で8枚）</span></div>
+          </div>
+        </div></div></div>
+    <div class="ph"><div class="cap">A-3 今日の練習 おわり<span>星が20こに届いたら、ここでシールがもらえます。台紙がうまったら「完成！」。</span></div>
+      <div class="scr"><div class="top"><span class="t">今日の練習 おわり</span></div>
+        <div class="bd">
+          <div class="pic">🎉</div>
+          <div class="praise">今日もがんばったね！</div>
+          <div class="stat"><div>今日の星<b>⭐ 21</b></div><div>続けて<b>🔥 5日</b></div></div>
+          <div class="got new"><div class="e">🫖</div><b>シールを1枚もらったよ！</b><small>「飲茶のお店」に はれるよ（あと6枚で完成）</small></div>
+          <div class="b y">📒 シール帳にはる</div>
+          <div class="tip">新しく覚えた言葉：4個<br>みんな言えたね！</div>
+          <div class="spacer"></div>
+          <div class="b main">ホームへ</div>
+        </div></div></div>
+  </div>
+
+  <!-- ───────── 案B ───────── -->
+  <h2>案B　香港めぐりすごろく（星で進む）</h2>
+  <div class="memo">
+    空港から始まって、香港の名所を<b>星で1マスずつ進む</b>すごろくです。<b>星60こで1マス</b>（だいたい3日に1マス）、全部で<b>25マス</b>。ゴールはディズニーと「出発の準備OK！」。<br>
+    マスに着くと、<b>おみやげ（絵）</b>と<b>香港の豆知識</b>と、<b>そこで使える英語の一言</b>（練習でやった言葉から）がもらえます。<br>
+    <b>旅行の予習になり、「次はどこ？」が楽しみになる</b>案です。そのかわり、1マスに3日ほどかかるので、毎日もらえる感じは案A・Cより弱めです。
+  </div>
+  <div class="phones">
+    <div class="ph"><div class="cap">B-1 ホーム<span>今いるマスと次のマスが見えます。押すとすごろくの地図が開きます。</span></div>
+      <div class="scr"><div class="top"><span class="t">🐼 ○○さん、こんにちは！</span><span class="x">交代</span></div>
+        <div class="bd">
+          <div class="stat"><div>✈ 香港まで<b>101日</b></div><div>🔥 続けて<b>5日</b></div><div>⭐ 星<b>87</b></div></div>
+          <div class="rw new">🎲 香港めぐり　<b>いま：🥟 飲茶のお店</b>
+            <div class="strip"><span class="sp done">✈️</span><span class="ln"></span><span class="sp done me">🥟</span><span class="ln"></span><span class="sp">🚋</span><span class="ln"></span><span class="sp lock">⛴</span><span class="ln"></span><span class="sp lock">🌃</span><span class="ln"></span><span class="sp lock">🏰</span></div>
+            <small>次の 🚋 トラムまで、あと <b>33⭐</b></small></div>
+          <div class="b main">▶ 今日の練習<small>おさらい 6・新しい言葉 4</small></div>
+          <div class="lbl">🗺 香港への道</div>
+          <div class="st"><span>👋</span><span class="n">あいさつ</span><small>✅ 6/6</small></div>
+          <div class="st now"><span>🙏</span><span class="n">ていねいな言葉</span><small>3/6</small></div>
+          <div class="spacer"></div>
+          <div class="row"><div class="b y">🧳 旅行で使う</div><div class="b">🎧 聞くだけ</div></div>
+        </div></div></div>
+    <div class="ph"><div class="cap">B-2 すごろくの地図<span>着いたマスを押すと、もらったおみやげと豆知識がもう一度見られます。</span></div>
+      <div class="scr"><div class="top"><span class="x">◀ 戻る</span><span class="t">🎲 香港めぐり　2/25</span></div>
+        <div class="bd" style="gap:0">
+          <div class="road">
+            <div class="spot"><span class="c">✈️</span><span class="n">香港国際空港</span><small>着いた！</small></div><div class="vline"></div>
+            <div class="spot me"><span class="c">🥟</span><span class="n"><b>飲茶のお店</b>（いまここ）</span><small>🧒</small></div><div class="vline lock"></div>
+            <div class="spot lock"><span class="c">🚋</span><span class="n">トラム（ディンディン）</span><small>あと33⭐</small></div><div class="vline lock"></div>
+            <div class="spot lock"><span class="c">⛴</span><span class="n">スターフェリー</span></div><div class="vline lock"></div>
+            <div class="spot lock"><span class="c">🌃</span><span class="n">ビクトリア・ハーバーの夜景</span></div><div class="vline lock"></div>
+            <div class="spot lock"><span class="c">🐼</span><span class="n">パンダに会える公園</span></div><div class="vline lock"></div>
+            <div class="spot lock"><span class="c">…</span><span class="n">（全部で25マス）</span></div><div class="vline lock"></div>
+            <div class="spot lock"><span class="c">🏰</span><span class="n">ゴール：ディズニー</span></div>
+          </div>
+        </div></div></div>
+    <div class="ph"><div class="cap">B-3 今日の練習 おわり（マスに着いた日）<span>着いた日だけ、おみやげと豆知識が出ます。</span></div>
+      <div class="scr"><div class="top"><span class="t">今日の練習 おわり</span></div>
+        <div class="bd">
+          <div class="praise">今日もがんばったね！</div>
+          <div class="stat"><div>今日の星<b>⭐ 21</b></div><div>続けて<b>🔥 6日</b></div></div>
+          <div class="got new"><b>🚋 トラムに着いた！</b><div class="e">🚋</div><small>おみやげ：トラムのミニカー</small></div>
+          <div class="tip">💡 香港のトラムは「ディンディン」とよばれる2階建ての路面電車。120年くらい前から走っているよ。<br>
+            🗣 乗るときに使える英語：<b>Excuse me.</b>（すみません）🔊</div>
+          <div class="spacer"></div>
+          <div class="b y">🎲 すごろくを見る</div>
+          <div class="b main">ホームへ</div>
+        </div></div></div>
+  </div>
+
+  <div class="memo" style="margin-top:18px"><b>12/21 決定：案B にする（星の数え方は「見えている星をそのまま足す」なので、1マス＝星120こ）。</b><br>
+    ユーザーの希望「日本でもどこでもあるような物では楽しくない。香港を象徴する特別な物に」に合わせた、25マスの案：</div>
+  <table>
+    <tr><th>#</th><th>マス</th><th>もらえるおみやげ</th><th>豆知識（例）</th></tr>
+    <tr><td>1</td><td>✈️ 香港国際空港</td><td>🎫 香港行きの搭乗券</td><td>海をうめ立てた島の上に作った空港</td></tr>
+    <tr><td>2</td><td>🚄 エアポート・エクスプレス</td><td>💳 オクトパスカード</td><td>空港から香港駅まで約24分。カードは電車・バス・お店でもピッと使える</td></tr>
+    <tr><td>3</td><td>🚋 トラム「ディンディン」</td><td>🚋 トラムの模型</td><td>1904年から走る2階建ての路面電車。鐘の音が名前に</td></tr>
+    <tr><td>4</td><td>🚌 2階建てバス</td><td>🚌 バスの模型</td><td>香港のバスはほとんど2階建て。2階のいちばん前が特等席</td></tr>
+    <tr><td>5</td><td>⛴ スターフェリー</td><td>⭐ フェリーの切符</td><td>1888年から、九龍と香港島を約10分で結ぶ船</td></tr>
+    <tr><td>6</td><td>🌟 アベニュー・オブ・スターズ</td><td>🥋 ブルース・リーの像</td><td>映画スターの手形が並ぶ海ぞいの道</td></tr>
+    <tr><td>7</td><td>🌃 シンフォニー・オブ・ライツ</td><td>💡 光のショーの写真</td><td>毎晩8時、海の両側のビルが音楽に合わせて光る</td></tr>
+    <tr><td>8</td><td>🏔 ピークトラム</td><td>🚞 ピークトラムの切符</td><td>1888年から急な坂をのぼる電車。上から香港が一望</td></tr>
+    <tr><td>9</td><td>🥟 飲茶のお店</td><td>🫖 中国茶のポット</td><td>お茶をついでもらったら、指で机を2回トントンが「ありがとう」</td></tr>
+    <tr><td>10</td><td>☕ 茶餐廳（チャーチャンテン）</td><td>🧋 ストッキング・ミルクティー</td><td>布のこし器がストッキングに見えるので、この名前</td></tr>
+    <tr><td>11</td><td>🍍 パイナップルパン</td><td>🍍 パイナップルパン</td><td>パイナップルは入っていない！ 上のもようが似ているから</td></tr>
+    <tr><td>12</td><td>🍜 ワンタンメン</td><td>🥢 れんげ</td><td>ワンタンを器の底に入れて、麺がのびないようにするのが香港流</td></tr>
+    <tr><td>13</td><td>🍢 屋台のカレーフィッシュボール</td><td>🍢 フィッシュボールの串</td><td>香港の子どもの定番おやつ</td></tr>
+    <tr><td>14</td><td>🧇 鶏蛋仔（エッグワッフル）</td><td>🧇 エッグワッフル</td><td>香港生まれの、つぶつぶの形のワッフル</td></tr>
+    <tr><td>15</td><td>🏮 ネオン看板の通り</td><td>🏮 ネオン看板</td><td>道の上に看板が飛び出す、香港の名物の景色</td></tr>
+    <tr><td>16</td><td>🐟 金魚街</td><td>🐠 袋に入った金魚</td><td>袋に入った金魚がずらりと並ぶ通り（旺角）</td></tr>
+    <tr><td>17</td><td>🛍 女人街（夜の屋台）</td><td>👜 屋台のおみやげ</td><td>夜まで屋台が並ぶ通り。値段を聞いてみよう</td></tr>
+    <tr><td>18</td><td>🧧 黄大仙（ウォンタイシン）</td><td>🎋 おみくじの棒</td><td>竹の筒を振って、出た棒の番号で運勢を見る</td></tr>
+    <tr><td>19</td><td>🚠 ゴンピン360 ケーブルカー</td><td>🚠 ゴンドラの模型</td><td>海と山の上を約25分。床がガラスのゴンドラもある</td></tr>
+    <tr><td>20</td><td>🗿 天壇大仏</td><td>📿 大仏のお守り</td><td>高さ34mの仏さま。268段の階段をのぼって会いに行く</td></tr>
+    <tr><td>21</td><td>🏘 大澳（タイオー）の水上の家</td><td>🐬 ピンクイルカ</td><td>海の上に柱で立つ家の漁村。運がよければピンク色のイルカ</td></tr>
+    <tr><td>22</td><td>🐼 オーシャンパークのパンダ</td><td>🐼 パンダのぬいぐるみ</td><td>2024年、香港で初めてパンダの双子が生まれた</td></tr>
+    <tr><td>23</td><td>🐉 ドラゴンボート</td><td>🐉 竜の船の模型</td><td>竜の形の長い船を、みんなでこいで競争するお祭り</td></tr>
+    <tr><td>24</td><td>🏰 香港ディズニーランド</td><td>🏰 お城</td><td>香港にしかない乗り物「ミスティック・マナー」がある</td></tr>
+    <tr><td>25</td><td>🧳 ゴール：出発の準備OK！</td><td>🏅 香港マスターのメダル</td><td>（ここまで来たら、旅行の英語はばっちり）</td></tr>
+  </table>
+
+  <!-- ───────── 案C ───────── -->
+  <h2>案C　香港おみやげガチャと図鑑</h2>
+  <div class="memo">
+    星が<b>30こ</b>たまるたびに、ガチャが<b>1回</b>ひけます（だいたい1日半に1回）。カプセルを押すと「ポン！」と開いて、香港の物が1つ出て、<b>図鑑</b>に入ります。図鑑は<b>全部で48こ</b>（食べ物・乗り物・動物・場所）。<br>
+    <b>図鑑がそろうまでは、前に出た物は出ません</b>（はずれ・ダブりなし）。ときどき<span class="rare">★レア</span>（パンダ・ディズニーのお城など）が出ます。出た物を押すと、その英語がお手本の声で聞けます。<br>
+    <b>「何が出るかな」のドキドキがいちばん強い</b>案です。そのかわり、出る順番がばらばらなので、案Aのような「絵が完成する」まとまりはありません。
+  </div>
+  <div class="phones">
+    <div class="ph"><div class="cap">C-1 ホーム<span>ひけるときは金色のボタン。まだのときは「あと○⭐」と出ます。</span></div>
+      <div class="scr"><div class="top"><span class="t">🐼 ○○さん、こんにちは！</span><span class="x">交代</span></div>
+        <div class="bd">
+          <div class="stat"><div>✈ 香港まで<b>101日</b></div><div>🔥 続けて<b>5日</b></div><div>⭐ 星<b>90</b></div></div>
+          <div class="new" style="display:flex;flex-direction:column;gap:6px">
+            <div class="b gold">🎁 おみやげガチャ ✨ 1回ひける！</div>
+            <div class="note" style="margin-top:-2px">📖 図鑑 12/48</div>
+          </div>
+          <div class="b main">▶ 今日の練習<small>おさらい 6・新しい言葉 4</small></div>
+          <div class="lbl">🗺 香港への道</div>
+          <div class="st"><span>👋</span><span class="n">あいさつ</span><small>✅ 6/6</small></div>
+          <div class="st now"><span>🙏</span><span class="n">ていねいな言葉</span><small>3/6</small></div>
+          <div class="spacer"></div>
+          <div class="row"><div class="b y">🧳 旅行で使う</div><div class="b">🎧 聞くだけ</div></div>
+        </div></div></div>
+    <div class="ph"><div class="cap">C-2 ガチャ（ひいたところ）<span>カプセルを押すと開いて、出た物が図鑑に入ります。</span></div>
+      <div class="scr"><div class="top"><span class="x">◀ 戻る</span><span class="t">🎁 おみやげガチャ</span></div>
+        <div class="bd">
+          <div class="note">カプセルを押してね！</div>
+          <div class="capsule">✨</div>
+          <div class="got" style="margin-top:6px"><div class="e">🥧</div><b>エッグタルト</b><span class="rare">★ふつう</span>
+            <div class="word" style="margin-top:8px;text-align:left"><div style="flex:1"><b>egg tart</b><br><span>香港のおやつの定番。サクサクの生地にプリンみたい</span></div><span class="s">🔊</span></div></div>
+          <div class="note">図鑑に入ったよ！ 13/48</div>
+          <div class="spacer"></div>
+          <div class="b y">📖 図鑑を見る</div>
+        </div></div></div>
+    <div class="ph"><div class="cap">C-3 図鑑<span>出た物は絵、まだの物は「？」。★レアは金色のわく。</span></div>
+      <div class="scr"><div class="top"><span class="x">◀ 戻る</span><span class="t">📖 おみやげ図鑑　13/48</span></div>
+        <div class="bd" style="gap:5px">
+          <div class="gl">🍽 食べ物　5/12</div>
+          <div class="grid"><div class="cell">🥟</div><div class="cell">🥧</div><div class="cell">🍜</div><div class="cell">🧋</div><div class="cell">🥭</div>
+            <div class="cell q">？</div><div class="cell q">？</div><div class="cell q">？</div><div class="cell q">？</div><div class="cell q">？</div></div>
+          <div class="gl">🚋 乗り物　4/12</div>
+          <div class="grid"><div class="cell">🚋</div><div class="cell">⛴</div><div class="cell">🚌</div><div class="cell">🚇</div><div class="cell q">？</div>
+            <div class="cell q">？</div><div class="cell q">？</div><div class="cell q">？</div><div class="cell q">？</div><div class="cell q">？</div></div>
+          <div class="gl">🐼 動物　2/12</div>
+          <div class="grid"><div class="cell r">🐼</div><div class="cell">🐬</div><div class="cell q">？</div><div class="cell q">？</div><div class="cell q">？</div></div>
+          <div class="gl">🏙 場所　2/12</div>
+          <div class="grid"><div class="cell">🌃</div><div class="cell">🏔</div><div class="cell q">？</div><div class="cell q">？</div><div class="cell q">？</div></div>
+        </div></div></div>
+  </div>
+
+  <!-- ───────── 比べる ───────── -->
+  <h2>3つの案を比べると</h2>
+  <table>
+    <tr><th></th><th>案A シール帳</th><th>案B すごろく</th><th>案C ガチャ図鑑</th></tr>
+    <tr><th>楽しさ</th><td>絵がうまっていく・「完成！」</td><td>旅をしている気分・「次はどこ？」</td><td>「何が出るかな」のドキドキ</td></tr>
+    <tr><th>もらえる間かく</th><td>星20こ（約1日に1枚）</td><td>星60こ（約3日に1マス）</td><td>星30こ（約1日半に1回）</td></tr>
+    <tr><th>香港の予習</th><td>シールの英語が聞ける</td><td>いちばん強い（豆知識・使える一言）</td><td>出た物の英語が聞ける</td></tr>
+    <tr><th>全部で</th><td>8枚×10＝80枚</td><td>25マス</td><td>48こ</td></tr>
+  </table>
+
+  <!-- ───────── 星の数え方 ───────── -->
+  <h2>あわせて決めたいこと：星の合計の数え方</h2>
+  <div class="memo">
+    今は、採点のあとに<b>★3½</b>のように5つ満点の星が出ますが、ホームの「⭐ 星」の合計には、<b>合格1回で1〜3こ</b>（とても上手なら3、上手なら2、合格なら1）と、聞いて選ぶの正解で1こが足されています。<br>
+    そのため、<b>画面で「★4½」をもらっても、合計は2しか増えない</b>ことがあり、子どもには分かりにくいかもしれません。ごほうびの数え方につながるので、どれにするか選んでください。
+  </div>
+  <div class="opts">
+    <div class="opt rec"><h3>① 見えている星をそのまま足す</h3>
+      合格したとき、採点で出た星（★3½ なら 3½）を合計に足します。言えなかったとき（「おしい！」の星）は足しません。聞いて選ぶの正解は1こ。<br>
+      <b>見た星と増える星が同じ</b>なので、いちばん分かりやすい形です。子どもは合格すると★3以上が出るので、1日に<b>だいたい25〜45こ</b>たまります。そのため、ごほうびに要る星の数は、上の案の<b>約2倍</b>にします（案Aなら40こで1枚）。合計は「⭐ 152½」のように半分も出ます。
+      <div class="ex">例：★4½ で合格 → 合計 +4½　／　★3 で合格 → +3</div></div>
+    <div class="opt"><h3>② 今のまま（合格1回で1〜3こ）</h3>
+      数え方は変えません。上の案の数（20こ・60こ・30こ）は、この数え方で決めています。
+      <div class="ex">例：★4½ で合格 → 合計 +2　／　★3 で合格 → +1</div></div>
+    <div class="opt"><h3>③ 今のまま ＋ 最後までやったらボーナス</h3>
+      ②に足して、<b>「今日の練習」を最後までやった日</b>は、おわりの画面で<b>⭐5こ</b>のボーナス（1日1回）。毎日10分を最後までやる理由になります。
+      <div class="ex">例：今日の練習で 18こ ＋ ボーナス 5こ ＝ 23こ</div></div>
+  </div>
+  <p class="lead" style="margin-top:14px">今までにためた星の合計は、どれを選んでもそのまま残ります（数え直しはしません）。おとなの星の数え方も、選んだものに合わせます（おとなにはごほうびは出ません）。</p>
+</div>
+</body>
+</html>

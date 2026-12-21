@@ -7,7 +7,7 @@
 
 const DEMO = /[?&]demo\b/.test(location.search);   // 確認用：キーなしで流れだけ動かす（点数はでたらめ）
 const STORE = 'eikaiwa.v2';
-const VERSION = '27（12/21）';   // 直したら index.html の ?v=（3つ）と sw.js の CACHE と一緒に上げる
+const VERSION = '28（12/21）';   // 直したら index.html の ?v=（3つ）と sw.js の CACHE と一緒に上げる
 
 // ───────── 小さな道具 ─────────
 const $ = (q) => document.querySelector(q);
@@ -41,7 +41,8 @@ const numWord = (n) => NUMW[n] || String(n);
 
 // ───────── 保存 ─────────
 // S = { settings: {azureKey, azureRegion, voice, depart, cur}, people: [人] }
-// 人 = { id, name, icon, en, age, kid, level, stars, cards: {カードid: {lv, due, n}}, talks: {ステップid: {lv, due}}, days: {日付: {stars, n}} }
+// 人 = { id, name, icon, en, age, kid, level, stars, road, cards: {カードid: {lv, due, n}}, talks: {ステップid: {lv, due}}, days: {日付: {stars, n}} }
+//   stars は半分（0.5）も入る（版28）。road は、すごろくで「着いた！」をもう見せたマスの番号（子どもだけ。まだなら無い）
 const S = loadStore();
 function loadStore() {
   let s = null;
@@ -561,7 +562,7 @@ function judge(r, p) {
   const pass = r.pron >= L.pron && min >= L.word && !prosLow;
   const stars = !pass ? 0 : (r.pron >= Math.min(90, L.pron + 30) ? 3 : r.pron >= L.pron + 15 ? 2 : 1);
   // 見せる星：5つが満点。発音の点を 20点で星1つ・10点で星半分に（いちばん少なくても半分。12/21 ユーザー・版27）
-  // stars（1〜3）は、ほめる言葉と星の合計に使う（数え方は変えていない）
+  // stars（1〜3）は、ほめる言葉を選ぶのに使う。星の合計には、合格したとき s5（見えている星）を足す（12/21 ユーザー・版28）
   const s5 = Math.min(5, Math.max(0.5, Math.round(r.pron / 10) / 2));
   return { pass, min, L, stars, s5, prosLow };
 }
@@ -807,16 +808,19 @@ let V = { name: 'who' };   // いまの画面
 function go(v) {
   stopListen(); A.stopPlay();
   if (newVer && (v.name === 'home' || v.name === 'who') && loadNew()) return;   // 新しい版が出ていたら、ここで読み直す（版21）
+  if (v.name === 'home' || v.name === 'end') { const p = me(); v.arr = p ? takeArrivals(p) : []; }
   V = v; render();
 }
 function render() {
   const p = me();
   if (!p && !['who', 'settings', 'person'].includes(V.name)) V = { name: 'who' };
-  const html = { who: whoView, home: homeView, run: runView, end: endView, trip: tripView, settings: settingsView, person: personView }[V.name]();
+  const html = { who: whoView, home: homeView, run: runView, end: endView, trip: tripView, settings: settingsView, person: personView, road: roadView }[V.name]();
   $('#app').innerHTML = (DEMO ? '<div class="demo">試しモード（キーなし・点数と説明はでたらめです）</div>' : '') + html;
   bind(); paintMic();
   // やりとりは、下のボタンの所が見えるように一番下まで送る（上の会話はさかのぼって見られる）
   const t = $('.body.talk'); if (t) t.scrollTop = t.scrollHeight;
+  // すごろくの地図は、開いたとき今いるマスが見える所まで送る
+  if (V.name === 'road' && !V.scrolled) { V.scrolled = true; const m = $('.rd-spot.now'); if (m) m.scrollIntoView({ block: 'center' }); }
 }
 const bar = (title, right = '', left = '') => `<div class="bar">${left}<div class="t">${title}</div>${right}</div>`;
 const backBtn = (act = 'home', label = '＜') => `<button data-act="${act}">${label}</button>`;
@@ -850,8 +854,9 @@ function homeView() {
   const sub = [rv ? `おさらい ${rv}` : '', nw ? `新しい言葉 ${nw}` : '', tk ? `やりとり ${tk}` : ''].filter(Boolean).join('・') || '聞いて選ぶ';
   return bar(`${esc(p.icon)} ${esc(p.name)}さん、こんにちは！`, backBtn('who', '交代')) + `<div class="body">
     ${hasAzure() ? '' : '<div class="hint">おとなの方へ：「⚙ おとなの設定」で Azure のキーを入れると、お手本の声と発音の判定が使えます。</div>'}
-    <div class="stat">${departText()}<div>🔥 続けて<b>${streak(p)}日</b></div><div>⭐ 星<b>${p.stars || 0}</b></div></div>
-    ${doneToday ? `<div class="done">✅ 今日の練習はできたよ！（⭐ ${p.days[t].stars}）</div>` : ''}
+    <div class="stat">${departText()}<div>🔥 続けて<b>${streak(p)}日</b></div><div>⭐ 星<b>${starNum(p.stars)}</b></div></div>
+    ${doneToday ? `<div class="done">✅ 今日の練習はできたよ！（⭐ ${starNum(p.days[t].stars)}）</div>` : ''}
+    ${p.kid ? (V.arr && V.arr.length ? arrBox(p, V.arr) : '') + roadCard(p) : ''}
     <button class="btn main" data-act="today">▶ ${doneToday ? 'もっと練習する' : '今日の練習'}<small>${sub}</small></button>
     <div class="lbl">🗺 香港への道</div>
     <div class="map">${COURSE.map((st, i) => {
@@ -1062,11 +1067,71 @@ function endView() {
   return bar('今日の練習 おわり') + `<div class="body">
     <div class="pic">🎉</div>
     <div class="praise">${pick(['今日もがんばったね！', 'よくがんばりました！', 'すばらしい！'])}</div>
-    <div class="stat"><div>今日の星<b>⭐ ${(p.days[today()] || {}).stars || 0}</b></div><div>続けて<b>🔥 ${streak(p)}日</b></div></div>
+    <div class="stat"><div>今日の星<b>⭐ ${starNum((p.days[today()] || {}).stars)}</b></div><div>続けて<b>🔥 ${streak(p)}日</b></div></div>
+    ${p.kid && V.arr && V.arr.length ? arrBox(p, V.arr) + '<button class="btn yellow" data-act="road">🎲 すごろくを見る</button>' : ''}
     <div class="tip">${s.newOk ? `新しく覚えた言葉：${s.newOk}個<br>` : ''}${s.revOk ? `おさらいできた言葉：${s.revOk}個<br>` : ''}
       ${s.again.length ? `明日もう一度：<b>${esc(s.again.slice(0, 3).join(' / '))}</b>${s.again.length > 3 ? ` ほか${s.again.length - 3}個` : ''}` : 'みんな言えたね！'}</div>
     <div class="spacer"></div>
     <button class="btn main" data-act="home">ホームへ</button>
+  </div>`;
+}
+
+// ── 香港めぐりすごろく（子どもだけ。12/21 ユーザーが選んだ・版28） ──
+// 星の合計が ROAD_STEP の倍数に届くたびに1マス進む。星は使ってもへらない。今までの星も数える
+const ROAD = window.ROAD || [], ROAD_STEP = 120;
+const starNum = (n) => { n = Math.round((n || 0) * 2) / 2; const w = Math.floor(n); return n % 1 ? `${w || ''}½` : String(w); };
+const roadPos = (p) => Math.min(ROAD.length - 1, Math.floor((p.stars || 0) / ROAD_STEP));
+// 「着いた！」をまだ見せていないマス（ホームか、練習おわりの画面に来たとき1回だけ）
+function takeArrivals(p) {
+  if (!p.kid || !ROAD.length) return [];
+  const pos = roadPos(p), from = p.road == null ? -1 : p.road;
+  if (pos <= from) return [];
+  p.road = pos; save();
+  const r = []; for (let i = from + 1; i <= pos; i++) r.push(i);
+  return r;
+}
+function spotSay(p, i) {
+  const c = cardFor(p, CARD[ROAD[i].say]);
+  return c ? `<div class="rd-say">🗣 ここで使える英語：<b>${esc(c.en)}</b>（${esc(c.ja)}）<button data-say="${esc(c.en)}">🔊</button></div>` : '';
+}
+function spotInfo(p, i) {
+  const s = ROAD[i];
+  return `<div class="rd-gift"><span class="e">${s.gift.e}</span><span>おみやげ：<b>${esc(s.gift.n)}</b></span></div>
+    <div class="rd-fact">💡 ${esc(s.fact)}</div>${spotSay(p, i)}`;
+}
+// 着いたマスのお知らせ（いちばん新しいマスをくわしく、ほかは名前だけ）
+function arrBox(p, list) {
+  const i = list[list.length - 1], s = ROAD[i];
+  const tt = i === ROAD.length - 1 ? '🎉 ゴール！<br>出発の準備OK！' : `${i === 0 ? '香港めぐり スタート！<br>' : ''}${esc(s.name)}に着いた！`;
+  const others = list.slice(0, -1).map((k) => `${ROAD[k].icon} ${esc(ROAD[k].name)}`).join('・');
+  return `<div class="rd-arr"><div class="rd-pic">${s.icon}</div><div class="rd-tt">${tt}</div>
+    ${spotInfo(p, i)}${others ? `<div class="note">ほかにも着いたよ：${others}</div>` : ''}</div>`;
+}
+// ホームの「香港めぐり」（押すと地図）
+function roadCard(p) {
+  if (!ROAD.length) return '';
+  const pos = roadPos(p), goal = pos >= ROAD.length - 1;
+  const a = Math.max(0, Math.min(pos - 1, ROAD.length - 5));
+  let strip = '';
+  for (let i = a; i < Math.min(ROAD.length, a + 5); i++) {
+    strip += `${i > a ? '<i></i>' : ''}<span class="${i < pos ? 'd' : i === pos ? 'd now' : 'l'}">${ROAD[i].icon}</span>`;
+  }
+  const left = starNum((pos + 1) * ROAD_STEP - (p.stars || 0));
+  return `<button class="rd-card" data-act="road"><div>🎲 香港めぐり　<b>いま：${ROAD[pos].icon} ${esc(ROAD[pos].name)}</b></div>
+    <div class="rd-strip">${strip}</div>
+    <small>${goal ? '🏅 ゴールしたよ！ 地図を押すと、おみやげを見られるよ' : `次の ${ROAD[pos + 1].icon} ${esc(ROAD[pos + 1].name)}まで、あと <b>${left}⭐</b>`}</small></button>`;
+}
+function roadView() {
+  const p = me(), pos = roadPos(p);
+  return bar(`🎲 香港めぐり　${pos + 1}/${ROAD.length}`, '', backBtn()) + `<div class="body rd-body">
+    <div class="note">⭐が${ROAD_STEP}こたまるたびに、1マス進むよ。着いたマスを押すと、おみやげと豆知識が見られるよ。</div>
+    ${ROAD.map((s, i) => {
+      const done = i <= pos, open = done && V.open === i;
+      const right = i === pos ? '🧒 いまここ' : i === pos + 1 ? `あと${starNum((pos + 1) * ROAD_STEP - (p.stars || 0))}⭐` : done ? s.gift.e : '';
+      return `${i ? `<div class="rd-line ${done ? '' : 'l'}"></div>` : ''}<div class="rd-spot ${done ? '' : 'l'} ${i === pos ? 'now' : ''}" ${done ? `data-spot="${i}"` : ''}>
+        <span class="c">${s.icon}</span><span class="n">${esc(s.name)}</span><small>${right}</small></div>
+        ${open ? `<div class="rd-open">${spotInfo(p, i)}</div>` : ''}`;
+    }).join('')}
   </div>`;
 }
 
@@ -1093,7 +1158,7 @@ function settingsView() {
   const s = S.settings;
   return bar('⚙ おとなの設定', '', backBtn(me() ? 'home' : 'who')) + `<div class="body">
     <div class="card"><h3>👥 練習する人</h3>
-      ${S.people.map((p) => `<button class="it" data-edit="${p.id}"><span>${esc(p.icon)} ${esc(p.name)}</span><small>${p.kid ? '子ども' : 'おとな'}・判定：${(LEVELS[p.level] || LEVELS.easy).name}・⭐${p.stars || 0}</small></button>`).join('')}
+      ${S.people.map((p) => `<button class="it" data-edit="${p.id}"><span>${esc(p.icon)} ${esc(p.name)}</span><small>${p.kid ? '子ども' : 'おとな'}・判定：${(LEVELS[p.level] || LEVELS.easy).name}・⭐${starNum(p.stars)}</small></button>`).join('')}
       <button class="btn sub" data-act="addPerson">＋ 練習する人を増やす</button>
     </div>
     <div class="card"><h3>✈ 出発の日</h3><input type="date" id="depart" value="${esc(s.depart)}"></div>
@@ -1148,6 +1213,7 @@ function bind() {
     e.preventDefault(); e.stopPropagation(); stopListen();
     say(b.dataset.say, { slow: !!b.dataset.slow, voice: b.dataset.voice || undefined });
   }));
+  document.querySelectorAll('[data-spot]').forEach((b) => b.addEventListener('click', () => { const i = +b.dataset.spot; V.open = V.open === i ? -1 : i; render(); }));
   document.querySelectorAll('[data-scene]').forEach((b) => b.addEventListener('click', () => { V.scene = b.dataset.scene; render(); }));
   document.querySelectorAll('[data-big]').forEach((b) => b.addEventListener('click', () => { V.big = b.dataset.big; render(); }));
   document.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => { keepSettings(); go({ name: 'person', pid: b.dataset.edit, from: 'settings' }); }));
@@ -1193,7 +1259,7 @@ async function act(a, el) {
       }
       case 'resetPerson': case 'delPerson': {
         if (el.dataset.sure !== '1') { el.dataset.sure = '1'; el.textContent = 'もう一度押すと消えます'; break; }
-        if (a === 'resetPerson') { Object.assign(S.people.find((q) => q.id === V.pid), { stars: 0, cards: {}, talks: {}, days: {} }); toast('記録を消しました'); }
+        if (a === 'resetPerson') { Object.assign(S.people.find((q) => q.id === V.pid), { stars: 0, road: -1, cards: {}, talks: {}, days: {} }); toast('記録を消しました'); }
         else { S.people = S.people.filter((q) => q.id !== V.pid); if (S.settings.cur === V.pid) S.settings.cur = ''; toast('消しました'); }
         save(); go({ name: 'settings' }); break;
       }
@@ -1218,6 +1284,7 @@ async function act(a, el) {
       case 'today': startRun(buildToday(p), '今日の練習'); break;
       case 'listenOnly': { const q = buildListen(p); if (q.length < 1) { toast('もう少し言葉を覚えてからできるよ'); break; } startRun(q, '聞くだけ'); break; }
       case 'trip': go({ name: 'trip', scene: 'eat' }); break;
+      case 'road': go({ name: 'road', open: roadPos(p) }); break;
       case 'closeBig': V.big = null; render(); break;
       case 'saveVoices': await saveVoices(p); break;
       // 練習
@@ -1395,7 +1462,8 @@ async function scoreIt(rec) {
     st.tries++;
     if (j.pass) {
       st.praise = pick(PRAISE[j.stars]);
-      if (!st.passed) { st.passed = true; st.stars = j.stars; addStars(p, j.stars); V.stats.stars += j.stars; save(); settleCard(curItem()); }
+      // 版28（12/21 ユーザー）：合計には見えている星（★3½ なら 3½）を足す。前は 1〜3 を足したので、★4½ でも 2 しか増えなかった
+      if (!st.passed) { st.passed = true; st.stars = j.stars; addStars(p, j.s5); V.stats.stars += j.s5; save(); settleCard(curItem()); }
     }
     const cm = p.kid ? kidComment(r, j, c) : teacherComment(r, j, c);
     st.comment = cm.comment; st.more = cm.more || [];
