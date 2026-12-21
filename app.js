@@ -7,7 +7,7 @@
 
 const DEMO = /[?&]demo\b/.test(location.search);   // 確認用：キーなしで流れだけ動かす（点数はでたらめ）
 const STORE = 'eikaiwa.v2';
-const VERSION = '21（12/21）';   // 直したら index.html の ?v=（3つ）と sw.js の CACHE と一緒に上げる
+const VERSION = '22（12/21）';   // 直したら index.html の ?v=（3つ）と sw.js の CACHE と一緒に上げる
 
 // ───────── 小さな道具 ─────────
 const $ = (q) => document.querySelector(q);
@@ -897,11 +897,14 @@ function prefetchNext() {
 }
 function runView() {
   const it = curItem(), p = me();
-  const head = { review: 'おさらい', new: '新しい言葉', listen: '聞いて選ぶ', talk: '💬 やりとり' }[it.type];
+  const head = { review: '🔁 おさらい', new: '🆕 初めての言葉', listen: '聞いて選ぶ', talk: '💬 やりとり' }[it.type];
+  // おさらいか初めてかを、色の帯で分かるようにする（12/21 ユーザー「違いが分かりにくい」・版22）
+  const kind = it.type === 'new' ? '<div class="kind new">🆕 初めての言葉：見て・聞いて・まねしよう</div>'
+    : it.type === 'review' ? '<div class="kind rev">🔁 おさらい：前に覚えた言葉。思い出して言おう</div>' : '';
   const top = bar(head, `<small>${V.i + 1} / ${V.q.length}</small>`, backBtn('quit', '✕')) + progress(V.i, V.q.length);
   if (it.type === 'listen') return top + `<div class="body">${listenBody(it, p)}</div>`;
   if (it.type === 'talk') return top + talkBody(it, p);
-  return top + `<div class="body">${cardBody(it, cardFor(p, CARD[it.cid]), p, false)}</div>`;
+  return top + `<div class="body">${kind}${cardBody(it, cardFor(p, CARD[it.cid]), p, false)}</div>`;
 }
 // 英語の最初の文字だけ見せるヒント（Thank you. → T____ y__.）
 const maskEn = (en) => en.replace(/[A-Za-z']+/g, (w) => w[0] + w.slice(1).replace(/[A-Za-z']/g, '_'));
@@ -926,7 +929,7 @@ function cardBody(st, c, p, compact) {
       ${st.hint ? `<div class="hintbox">${esc(maskEn(c.en))}</div>` : ''}
       <div class="row">${st.hint ? '' : '<button class="btn sub" data-act="hint">💡 ヒント</button>'}<button class="btn sub" data-act="reveal">🔊 答えを聞く</button></div>
       ${compact ? '' : '<div class="spacer"></div>'}
-      ${askBub(st)}${micBtn('思い出せたら、🎤を押して言ってね')}`;
+      ${askBub(st)}${micBtn('思い出せたら、🎤を押して言ってね')}${nextBtn(st, null, compact)}`;
   }
   const tools = `<div class="row"><button class="btn sub" data-act="play">🔊 聞く</button><button class="btn sub" data-act="slow">🐢 ゆっくり</button></div>`;
   if (st.stage === 'model') {
@@ -936,17 +939,14 @@ function cardBody(st, c, p, compact) {
       ${tools}
       ${c.tip ? `<div class="tip">💡 ${esc(c.tip)}</div>` : ''}
       ${compact ? '' : '<div class="spacer"></div>'}
-      ${askBub(st)}${micBtn('言えそうなら、🎤を押して言ってね')}`;
+      ${askBub(st)}${micBtn('言えそうなら、🎤を押して言ってね')}${nextBtn(st, null, compact)}`;
   }
   // 判定
   const r = st.res, j = st.judge;
-  if (!r) return `<div class="spacer"></div><div class="note big">採点しているよ…</div><div class="spacer"></div>`;
+  if (!r) return `<div class="spacer"></div><div class="note big">採点しているよ…</div><div class="spacer"></div>${nextBtn(st, null, compact)}`;
   const words = alignWords(c.en, r.words);
   const worst = (st.focus && st.focus.length ? st.focus : worstWords(r)).slice(0, 1);
   const score = p.kid ? '' : `<div class="score"><span class="${j.pass ? 'pass' : 'fail'}">発音 <b>${r.pron}</b></span><span>流れ <b>${r.flu}</b></span>${r.pros != null ? `<span class="${j.prosLow ? 'fail' : ''}">アクセント <b>${r.pros}</b></span>` : ''}<span>合格 <b>${j.L.pron}</b></span></div>`;
-  const giveUp = st.tries >= 3;
-  // 「次へ」は2種類：合格した（緑の大きいボタン）／合格しないまま飛ばす（明日もう一度出る。3回までは小さい文字、3回言えなければ大きく）
-  const skipLabel = `とばして次へ${compact ? '' : '（明日もう一度出るよ）'}`;
   return `<div class="words">${words}</div>
     ${j.pass ? `<div class="stars">${'⭐'.repeat(j.stars)}<span class="dim">${'⭐'.repeat(3 - j.stars)}</span></div><div class="praise">${esc(st.praise || '')}</div>`
       : `<div class="praise oshii">${st.tries >= 2 ? 'もう少し！' : 'おしい！'}</div>`}
@@ -956,8 +956,14 @@ function cardBody(st, c, p, compact) {
     <div class="row">${worst.map((w) => `<button class="btn sub" data-say="${esc(w)}" data-slow="1">🐢 ${esc(w)} だけ</button>`).join('')}
       <button class="btn sub" data-act="mine">▶ 自分の声</button><button class="btn sub" data-act="play">🔊 お手本</button></div>
     <div class="spacer"></div>
-    ${j.pass ? `<button class="btn green" data-act="next">⭕ 合格！ 次へ ▶</button><button class="link" data-act="again">もう一回言ってみる</button>`
-      : `${micBtn('🎤を押すと、もう一度聞くよ')}${st.passed ? '<button class="btn green" data-act="next">⭕ さっき合格したので次へ ▶</button>' : giveUp ? `<button class="btn sub" data-act="next">${skipLabel}</button>` : `<button class="link" data-act="next">${skipLabel}</button>`}`}`;
+    ${j.pass ? '<button class="link" data-act="again">もう一回言ってみる</button>' : micBtn('🎤を押すと、もう一度聞くよ')}${nextBtn(st, j, compact)}`;
+}
+// 「次へ」：合格したかどうかに関係なく、どの画面にも同じ大きさで出す（12/21 ユーザー・版22。前は採点のあとだけ、合格しないと小さい文字）
+// 合格していれば緑で「合格！」、まだなら「明日もう一度出るよ」と添える（やりとりの中では添えない）
+function nextBtn(st, j, compact) {
+  if (j && j.pass) return '<button class="btn green" data-act="next">⭕ 合格！ 次へ ▶</button>';
+  if (st.passed) return '<button class="btn green" data-act="next">⭕ さっき合格したので次へ ▶</button>';
+  return `<button class="btn sub" data-act="next">次へ ▶${compact ? '' : '<small>（言えていない言葉は、明日もう一度出るよ）</small>'}</button>`;
 }
 // 強く言う所（版18）：カタカナの強く・高く言う所を太字で、最後に上げる↗・下げる↘
 function accLine(c) {
@@ -1197,7 +1203,7 @@ async function act(a, el) {
       case 'closeBig': V.big = null; render(); break;
       case 'saveVoices': await saveVoices(p); break;
       // 練習
-      case 'quit': if (V.stats.did) go({ name: 'end', stats: V.stats }); else go({ name: 'home' }); break;
+      case 'quit': settleCard(curItem()); if (V.stats.did) go({ name: 'end', stats: V.stats }); else go({ name: 'home' }); break;
       case 'hint': { const t = target(); t.st.hint = 1; t.st.ask = null; render(); break; }
       case 'reveal': { const t = target(); Object.assign(t.st, { stage: 'model', revealed: true, ask: null, miss: 0 }); render(); say(t.c.en); break; }
       case 'kana': target().st.kana = true; render(); break;
@@ -1218,6 +1224,21 @@ async function act(a, el) {
   } catch (e) { busy(); toast(e.message || String(e), 6000); }
 }
 
+// 言葉の記録をしまう（1枚に1回だけ）。版22：前は「次へ」を押したときだけしまったので、合格したあと ✕ でやめたり
+// アプリを閉じたりすると記録が残らず、何度やっても「初めての言葉」のままだった（12/21 ユーザー「Thanks! は何度もやっているのに」）。
+// 合格したらその場で、合格しないまま次へ・✕ のときはそこで（言った回数が0なら、まだやっていないのでしまわない）
+function settleCard(it, force) {
+  if (!it || it.saved || (it.type !== 'new' && it.type !== 'review')) return;
+  if (!force && !it.passed && !it.tries) return;
+  it.saved = true;
+  const p = me(), c = cardFor(p, CARD[it.cid]);
+  const rec = p.cards[it.cid] || { lv: 0, due: today(), n: 0 };
+  rec.n = (rec.n || 0) + it.tries;
+  if (it.passed) { srsPass(rec, it.type === 'new' || it.revealed); if (it.type === 'new') V.stats.newOk++; else V.stats.revOk++; }
+  else { srsFail(rec); V.stats.again.push(c.en); }
+  p.cards[it.cid] = rec;
+  V.stats.did++; markDay(p); save();
+}
 // 「次へ」：いまの練習の結果をしまって進む
 function nextStep() {
   const it = curItem(), p = me();
@@ -1227,13 +1248,7 @@ function nextStep() {
     p.talks[it.sid] = srsPass(p.talks[it.sid] || {}, false);
     V.stats.did++; markDay(p); save();
   } else if (it.type === 'new' || it.type === 'review') {
-    const c = cardFor(p, CARD[it.cid]);
-    const rec = p.cards[it.cid] || { lv: 0, due: today(), n: 0 };
-    rec.n = (rec.n || 0) + it.tries;
-    if (it.passed) { srsPass(rec, it.type === 'new' || it.revealed); if (it.type === 'new') V.stats.newOk++; else V.stats.revOk++; }
-    else { srsFail(rec); V.stats.again.push(c.en); }
-    p.cards[it.cid] = rec;
-    V.stats.did++; markDay(p); save();
+    settleCard(it, true);
   } else if (it.type === 'listen') {
     V.stats.did++; markDay(p); save();
   }
@@ -1347,7 +1362,7 @@ async function scoreIt(rec) {
     st.tries++;
     if (j.pass) {
       st.praise = pick(PRAISE[j.stars]);
-      if (!st.passed) { st.passed = true; st.stars = j.stars; addStars(p, j.stars); V.stats.stars += j.stars; save(); }
+      if (!st.passed) { st.passed = true; st.stars = j.stars; addStars(p, j.stars); V.stats.stars += j.stars; save(); settleCard(curItem()); }
     }
     const cm = p.kid ? kidComment(r, j, c) : teacherComment(r, j, c);
     st.comment = cm.comment; st.more = cm.more || [];

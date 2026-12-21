@@ -43,6 +43,11 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .btn.main:active, .btn.green:active { transform: translateY(3px); box-shadow: 0 1px 0 #075985; }
 .btn.sub { background: #e0f2fe; color: #075985; font-weight: bold; font-size: 15px; }
 .btn.green { background: #16a34a; box-shadow: 0 4px 0 #166534; font-size: 18px; }
+.btn small { display: block; font-weight: normal; font-size: 12px; margin-top: 2px; }
+/* おさらいか初めての言葉かの帯（版22） */
+.kind { text-align: center; font-weight: bold; font-size: 15px; border-radius: 12px; padding: 7px 8px; }
+.kind.new { background: #fef3c7; color: #92400e; border: 2px solid #fcd34d; }
+.kind.rev { background: #e0f2fe; color: #075985; border: 2px solid #7dd3fc; }
 .btn.yellow { background: #fde047; color: #713f12; }
 .btn.red { background: #fee2e2; color: #b91c1c; }
 .btn.play { font-size: 40px; padding: 18px; margin-top: 10px; }
