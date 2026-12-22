@@ -7,7 +7,7 @@
 
 const DEMO = /[?&]demo\b/.test(location.search);   // 確認用：キーなしで流れだけ動かす（点数はでたらめ）
 const STORE = DEMO ? 'eikaiwa.demo' : 'eikaiwa.v2';   // 試しモードのでたらめな点が、本物の記録に混ざらないように分ける（版29）
-const VERSION = '32（12/22）';   // 直したら index.html の ?v=（3つ）と sw.js の CACHE と一緒に上げる
+const VERSION = '33（12/22）';   // 直したら index.html の ?v=（3つ）と sw.js の CACHE と一緒に上げる
 
 // ───────── 小さな道具 ─────────
 const $ = (q) => document.querySelector(q);
@@ -402,14 +402,16 @@ function speechConfig() {
 }
 const voiceCache = new Map();   // 鳴らせる形に直した声（開いている間だけ）
 const voiceWork = new Map();    // 作っている途中の声（同じ声を二重に頼まない）
-const voiceKey = (text, slow, voice) => voice + '|' + (slow ? 1 : 0) + '|' + text;
+// 声の速さ（sp）：0＝お手本、1＝ゆっくり、2＝普通の速さ（ふだんの会話の速さ。12/22 ユーザー・版33）。番号はしまった声の名前に入るので、変えない
+const RATE = ['-8%', '-35%', '+10%'];
+const voiceKey = (text, sp, voice) => voice + '|' + sp + '|' + text;
 // 声のデータ（mp3）を、しまった物から、なければ Azure で作ってしまう。patient：混んでいても長めに待って作る（まとめて保存するとき）
-async function voiceData(text, slow, voice, patient) {
-  const key = voiceKey(text, slow, voice);
+async function voiceData(text, sp, voice, patient) {
+  const key = voiceKey(text, sp, voice);
   let ab = await VDB.get(key);
   if (!ab || !ab.byteLength) {
     if (!hasAzure()) throw new Error('お手本の声には Azure のキーが要ります（おとなの設定）');
-    ab = await synth(text, slow, voice, patient);
+    ab = await synth(text, sp, voice, patient);
     await VDB.put(key, ab);
   }
   return ab;
@@ -418,17 +420,17 @@ const decode = (ab) => new Promise((res, rej) => {
   try { const r = A.unlock().decodeAudioData(ab.slice(0), res, rej); if (r && r.catch) r.catch(rej); } catch (e) { rej(e); }
 });
 // 鳴らせる形の声を用意する（壊れた声がしまってあったら、消して作り直す）
-function voiceBuf(text, slow, voice) {
-  const key = voiceKey(text, slow, voice);
+function voiceBuf(text, sp, voice) {
+  const key = voiceKey(text, sp, voice);
   if (voiceCache.has(key)) return Promise.resolve(voiceCache.get(key));
   if (!voiceWork.has(key)) {
     voiceWork.set(key, (async () => {
       let buf;
-      try { buf = await decode(await voiceData(text, slow, voice)); }
+      try { buf = await decode(await voiceData(text, sp, voice)); }
       catch (e) {
         if (/Azure|キー|部品/.test(e.message || '')) throw e;
         await VDB.del(key);
-        try { buf = await decode(await voiceData(text, slow, voice)); }
+        try { buf = await decode(await voiceData(text, sp, voice)); }
         catch (e2) { if (/Azure|キー|部品/.test(e2.message || '')) throw e2; throw new Error('声のデータが読めませんでした。もう一度押してください'); }
       }
       voiceCache.set(key, buf);
@@ -438,15 +440,15 @@ function voiceBuf(text, slow, voice) {
   return voiceWork.get(key);
 }
 const WAIT_MSG = '🔊 声を用意しています…';
-async function speak(text, { slow = false, voice } = {}) {
+async function speak(text, { sp = 0, voice } = {}) {
   voice = voice || S.settings.voice;
   A.unlock();   // 押した直後（まだ「押した」扱いのうち）に音の仕組みを起こしておく。声の用意を待ったあとでは、iPhone は起こせない
   const seq = ++A.seq;
-  if (DEMO) return demoSpeak(text, slow);
-  const key = voiceKey(text, slow, voice);
+  if (DEMO) return demoSpeak(text, sp);
+  const key = voiceKey(text, sp, voice);
   const tm = voiceCache.has(key) ? 0 : setTimeout(() => toast(WAIT_MSG, 20000), 600);
   let buf;
-  try { buf = await voiceBuf(text, slow, voice); } finally { clearTimeout(tm); hideToast(WAIT_MSG); }
+  try { buf = await voiceBuf(text, sp, voice); } finally { clearTimeout(tm); hideToast(WAIT_MSG); }
   if (seq !== A.seq) return;   // 待っている間に、ほかの声を頼んだか、画面を移った
   // マイクを手放した直後の iPhone は、音の仕組みがしばらく止まっている。動き出すのを少し待ってから鳴らす（版23）
   if (A.ctx && A.ctx.state !== 'running') { await A.wake(1500); if (seq !== A.seq) return; }
@@ -454,7 +456,7 @@ async function speak(text, { slow = false, voice } = {}) {
 }
 const say = (text, opt) => speak(text, opt).catch((e) => toast(e.message || String(e), 6000));
 // 次に鳴らす声を先に作っておく（待ち時間を減らす）。失敗しても何も言わない
-function prefetch(text, voice) { if (!DEMO && hasAzure() && text) voiceBuf(text, false, voice || S.settings.voice).catch(() => {}); }
+function prefetch(text, voice) { if (!DEMO && hasAzure() && text) voiceBuf(text, 0, voice || S.settings.voice).catch(() => {}); }
 
 // 声を作る道具は使い回す（毎回つなぎ直すと1〜2秒かかる）。キーが変わったり失敗したりしたら作り直す
 let synObj = null, synSig = '';
@@ -468,11 +470,11 @@ function synthesizer() {
   return synObj;
 }
 function dropSynth() { if (synObj) { const s = synObj; synObj = null; try { s.close(); } catch (e) { /* もう閉じている */ } } }
-function synthOnce(text, slow, voice) {
+function synthOnce(text, sp, voice) {
   const syn = synthesizer();
   const lang = voice.split('-').slice(0, 2).join('-');
   const ssml = `<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="${lang}"><voice name="${voice}">` +
-    `<prosody rate="${slow ? '-35%' : '-8%'}">${esc(text)}</prosody></voice></speak>`;
+    `<prosody rate="${RATE[sp]}">${esc(text)}</prosody></voice></speak>`;
   return new Promise((res, rej) => {
     let done = false;
     const fin = (err, ab) => { if (done) return; done = true; clearTimeout(t); if (err) { if (synObj === syn) dropSynth(); rej(err); } else res(ab); };
@@ -487,12 +489,12 @@ function synthOnce(text, slow, voice) {
 }
 // 頼むのは1つずつ順に（重ねて頼んだまま道具を作り直すと、後ろの頼みが返ってこないことがある）
 let synChain = Promise.resolve();
-function synthQueued(text, slow, voice) { const r = synChain.then(() => synthOnce(text, slow, voice)); synChain = r.catch(() => {}); return r; }
+function synthQueued(text, sp, voice) { const r = synChain.then(() => synthOnce(text, sp, voice)); synChain = r.catch(() => {}); return r; }
 // 失敗したら作り直す。Azure の無料の量（F0）は1分に20回ほどまでなので、混んでいたら少し待ってからもう一度
-async function synth(text, slow, voice, patient) {
+async function synth(text, sp, voice, patient) {
   let last;
   for (let i = 0; i < (patient ? 8 : 4); i++) {
-    try { return await synthQueued(text, slow, voice); } catch (e) {
+    try { return await synthQueued(text, sp, voice); } catch (e) {
       last = e;
       if (/キーか地域|ネットにつながっていない/.test(e.message)) throw e;   // キーの間違い・電波なしは何度やっても同じ
       if (/使いすぎ/.test(e.message)) {
@@ -871,7 +873,7 @@ function render() {
   const it = V.name === 'run' ? curItem() : null, old = $('.body');
   const key = [V.name, V.scene || '', V.i || 0, it ? it.stage + (it.res ? 1 : 0) + (it.type === 'tour' ? it.pos + it.phase : '') : ''].join('|');
   if (seen.v !== V || seen.key !== key) seen = { v: V, key, top: 0 }; else if (old) seen.top = old.scrollTop;
-  $('#app').innerHTML = (DEMO ? '<div class="demo">試しモード（キーなし・点数と説明はでたらめです）</div>' : '') + html;
+  $('#app').innerHTML = (DEMO ? '<div class="demo">試しモード（キーなし・点数と説明はでたらめです）</div>' : '') + html + (V.pop ? popView() : '');
   bind(); paintMic();
   // 知らせ（toast）は、下の段のボタンに重ならないよう、その上に出す（版32）
   const dk = $('.dock'), rs = document.documentElement.style;
@@ -889,6 +891,14 @@ const backBtn = (act = 'home', label = '＜') => `<button data-act="${act}">${la
 // 版27〜31 は「次へ」を中身の上に浮かせて止めていたので、マイクなどにかぶさって見えにくかった（12/22 ユーザー・版32）
 const page = (main, dock = '', cls = '') => `<div class="body ${cls}${dock ? ' wd' : ''}">${main}</div>${dock ? `<div class="dock">${dock}</div>` : ''}`;
 const progress = (i, n) => `<div class="prog"><i style="width:${Math.round(100 * i / Math.max(1, n))}%"></i></div>`;
+
+// 「▾」を押すと下から出る別枠（12/22 ユーザー「メニューが増えて見えにくいなら、折り畳みのマークで別枠が出るように」・版33）
+//   map：香港への道の全部のステップ、speed：お手本の速さ。枠の外か ✕ を押すと閉じる
+function popView() {
+  const [title, inner] = V.pop === 'map' ? ['🗺 香港への道', `<div class="map">${COURSE.map((st, i) => stepBtn(me(), i)).join('')}</div>`]
+    : ['お手本の速さ', '<button class="btn sub" data-act="slow">🐢 ゆっくり</button><button class="btn sub" data-act="play">🔊 お手本</button><button class="btn sub" data-act="fast">🐇 普通の速さ<small>ふだんの会話の速さ</small></button>'];
+  return `<div class="pop" data-act="popOff"><div class="popin" data-act="popIn"><div class="popt"><span>${title}</span><button data-act="popOff">✕ 閉じる</button></div><div class="popb">${inner}</div></div></div>`;
+}
 
 // ── だれが練習する？ ──
 function whoView() {
@@ -910,6 +920,11 @@ function departText() {
   if (n > -14) return '<div>✈ 香港<b>楽しんで！</b></div>';
   return '';
 }
+function stepBtn(p, i) {
+  const st = COURSE[i], open = stepOpen(p, i), done = stepDone(p, st);
+  const cnt = isTalk(st) ? (done ? '✅' : '') : (() => { const cs = stepCards(p, st); const k = cs.filter((c) => p.cards[c.id]).length; return `${done ? '✅ ' : ''}${k}/${cs.length}`; })();
+  return `<button class="st ${i === currentStepIndex(p) ? 'now' : ''} ${open ? '' : 'lock'}" data-step="${i}"><span class="e">${st.icon}</span><span class="n">${esc(st.title)}</span><small>${open ? cnt : '🔒'}</small></button>`;
+}
 function homeView() {
   const p = me(), t = today(), q = buildToday(p);
   const rv = q.filter((x) => x.type === 'review').length, nw = q.filter((x) => x.type === 'new').length, tk = q.filter((x) => x.type === 'talk').length;
@@ -924,11 +939,8 @@ function homeView() {
     <button class="btn main" data-act="today">▶ ${doneToday ? 'もっと練習する' : '今日の練習'}<small>${sub}</small></button>
     <button class="tripin" data-act="tour">✈ 香港の旅<small>到着から帰りの飛行機まで、順番に話す練習</small></button>
     <div class="lbl">🗺 香港への道</div>
-    <div class="map">${COURSE.map((st, i) => {
-      const open = stepOpen(p, i), done = stepDone(p, st);
-      const cnt = isTalk(st) ? (done ? '✅' : '') : (() => { const cs = stepCards(p, st); const k = cs.filter((c) => p.cards[c.id]).length; return `${done ? '✅ ' : ''}${k}/${cs.length}`; })();
-      return `<button class="st ${i === cur ? 'now' : ''} ${open ? '' : 'lock'}" data-step="${i}"><span class="e">${st.icon}</span><span class="n">${esc(st.title)}</span><small>${open ? cnt : '🔒'}</small></button>`;
-    }).join('')}${cur >= COURSE.length ? '<div class="note">ここまで全部できたよ！ 次の場面は、これから増えます。</div>' : ''}</div>
+    <div class="map">${cur < COURSE.length ? stepBtn(p, cur) : '<div class="note">ここまで全部できたよ！ 次の場面は、これから増えます。</div>'}
+      <button class="fold" data-act="popMap">すべてのステップを見る（${COURSE.filter((st) => stepDone(p, st)).length}/${COURSE.length}）▾</button></div>
     <div class="row"><button class="btn yellow" data-act="trip">🧳 旅行で使う</button><button class="btn sub" data-act="listenOnly">🎧 聞くだけ</button></div>
   </div>`;
 }
@@ -1026,7 +1038,7 @@ function cardBody(st, c, p, compact) {
       <div class="row">${st.hint ? '' : '<button class="btn sub" data-act="hint">💡 ヒント</button>'}<button class="btn sub" data-act="reveal">🔊 答えを聞く</button></div>`,
       dock: askBub(st) + micBtn('思い出せたら、🎤を押して言ってね') + nextBtn(st, null, compact) };
   }
-  const tools = `<div class="row"><button class="btn sub" data-act="play">🔊 聞く</button><button class="btn sub" data-act="slow">🐢 ゆっくり</button></div>`;
+  const tools = `<div class="row sp3"><button class="btn sub" data-act="play">🔊 聞く</button><button class="btn sub" data-act="slow">🐢 ゆっくり</button><button class="btn sub" data-act="fast">🐇 普通の速さ</button></div>`;
   if (st.stage === 'model') {
     return { main: `${pic}<div class="ja">${esc(c.ja)}</div>
       <div class="en">${esc(c.en)}</div>
@@ -1049,7 +1061,7 @@ function cardBody(st, c, p, compact) {
     <div class="bub"><span class="f">🦉</span><span>${st.comment ? esc(st.comment) : '…'}</span></div>
     ${st.more && st.more.length ? `<details class="more"><summary>${p.kid ? 'もっと教えて' : 'くわしく'}（あと${st.more.length}つ）</summary><ul>${st.more.map((m) => `<li>${esc(m)}</li>`).join('')}</ul></details>` : ''}
     <div class="row">${worst.map((w) => `<button class="btn sub" data-say="${esc(w)}" data-slow="1">🐢 ${esc(w)} だけ</button>`).join('')}
-      <button class="btn sub" data-act="mine">▶ 自分の声</button><button class="btn sub" data-act="play">🔊 お手本</button></div>`,
+      <button class="btn sub" data-act="mine">▶ 自分の声</button><span class="split"><button class="btn sub" data-act="play">🔊 お手本</button><button class="btn sub car" data-act="popSpeed" aria-label="お手本の速さを選ぶ">▾</button></span></div>`,
     dock: askBub(st) + (j.pass ? micBtn('もう一回言うときは、🎤を押してね') + '<button class="link" data-act="again">もう一回言ってみる</button>' : micBtn('🎤を押すと、もう一度聞くよ')) + nextBtn(st, j, compact) };
 }
 // 「次へ」：合格したかどうかに関係なく、どの画面にも同じ大きさで出す（12/21 ユーザー・版22。前は採点のあとだけ、合格しないと小さい文字）
@@ -1090,7 +1102,7 @@ function listenBody(it, p) {
   // 何の練習で、何をすればよいかを先に見せる（12/21 ユーザー「何て言ったかな？だけでは分からない」・版26）
   return page(`<div class="kind lis">👂 聞き取り：英語を聞いて、意味を当てよう</div>
     <button class="btn main play" data-act="lplay">🔊</button>
-    <div class="note">${hk ? '香港の人の英語' : voiceName(it.voice) + 'の声'}・<button class="link inline" data-act="lslow">ゆっくり</button></div>
+    <div class="note">${hk ? '香港の人の英語' : voiceName(it.voice) + 'の声'}・<button class="link inline" data-act="lslow">🐢 ゆっくり</button>・<button class="link inline" data-act="lfast">🐇 普通の速さ</button></div>
     <div class="ja">🔊で英語を聞いて、<br>合う意味を下の3つから選んでね</div>
     <div class="choices">${it.opts.map((id) => {
       const o = cardFor(p, CARD[id]);
@@ -1109,7 +1121,7 @@ function talkBody(it, p) {
     ? `<div class="them" data-say="${esc(l.en)}" data-voice="${step.partner}"><span class="face">${step.face}</span>${esc(l.en)}${it.showJa[i] ? `<i>${esc(l.ja)}</i>` : ''}</div>`
     : `<div class="me" data-say="${esc(l.card.en)}">${esc(l.card.en)}<i>${esc(l.card.ja)}</i></div>`).join('')
     + (cur && cur.role === 'm' ? `<div class="me todo">あなたの番：「${esc(cur.card.ja)}」</div>` : '');
-  const tools = `<div class="tools"><button data-act="tagain">🔁 もう一度</button><button data-act="tslow">🐢 ゆっくり</button><button data-act="tja">🇯🇵 日本語だと？</button></div>`;
+  const tools = `<div class="tools t4"><button data-act="tagain">🔁 もう一度</button><button data-act="tslow">🐢 ゆっくり</button><button data-act="tfast">🐇 普通</button><button data-act="tja">🇯🇵 日本語だと？</button></div>`;
   let panel, dock;
   if (!cur) {
     panel = '<div class="praise">最後まで話せたね！</div>'; dock = '<button class="btn green" data-act="next">次へ ▶</button>';
@@ -1244,19 +1256,26 @@ async function tourSorry(rec, st, c) {
   if (!here()) return;
   if (r.empty || r.pron < 40) { st.miss = (st.miss || 0) + 1; st.ask = st.miss > 2 ? 'stop' : 'sorry'; render(); return; }
   it.sorry = null; it.asked = true; it.vs[it.pos] = (it.vs[it.pos] + 1) % tourCur(it).en.length;
-  render(); say(tourEn(it), { voice: TOUR.scenes[it.sid].voice, slow: true });
+  render(); say(tourEn(it), { voice: TOUR.scenes[it.sid].voice, sp: 1 });
 }
 
 // ── 香港の旅の画面 ──
+// 章は1つずつ開く（版33）。はじめは、いま来た場面の章か、まだ終わっていない最初の章を開いておく
+const tourChapOf = (sid) => (TOUR.chapters.find((c) => c.scenes && c.scenes.includes(sid)) || {}).id;
 function tourView() {
-  const p = me(), d = tourRec(p).done;
-  return bar('✈ 香港の旅', '', backBtn()) + `<div class="body">
-    <div class="note">どの場面からでも始められるよ。</div>
-    ${TOUR.chapters.map((c) => `<div class="chap">${esc(c.title)}</div>${c.scenes ? `<div class="map">${c.scenes.map((sid) => {
+  const p = me(), d = tourRec(p).done, n = (c) => c.scenes.filter((sid) => d[sid + '.talk']).length;
+  if (V.open == null) V.open = tourChapOf(V.from) || (TOUR.chapters.find((c) => c.scenes && n(c) < c.scenes.length) || TOUR.chapters[0]).id;
+  const inner = (c) => (c.scenes ? `<div class="map">${c.scenes.map((sid) => {
       const s = TOUR.scenes[sid];
       return `<button class="st" data-tour="${sid}"><span class="e">${s.icon}</span><span class="n">${esc(s.title)}</span><span class="marks">💬${d[sid + '.talk'] ? '✅' : '―'}　🔄${d[sid + '.swap'] ? '✅' : '―'}</span></button>`;
     }).join('')}</div><button class="through" data-through="${c.id}">▶ ${esc(c.title.split('　')[0])}を通しで話す${d[c.id] ? ' ✅' : ''}</button>`
-      : `<div class="soon">これから増えます：${esc(c.soon)}</div>`}`).join('')}
+    : `<div class="soon">これから増えます：${esc(c.soon)}</div>`);
+  return bar('✈ 香港の旅', '', backBtn()) + `<div class="body">
+    <div class="note">章の名前を押すと、場面が開くよ。どの場面からでも始められるよ。</div>
+    ${TOUR.chapters.map((c) => {
+      const on = V.open === c.id;
+      return `<div class="chapbox ${on ? 'on' : ''}"><button class="chap" data-chap="${c.id}" aria-expanded="${on}"><span class="car">${on ? '▾' : '▸'}</span><span class="n">${esc(c.title)}</span><small>${c.scenes ? `${n(c)}/${c.scenes.length}${n(c) === c.scenes.length ? ' ✅' : ''}` : 'これから'}</small></button>${on ? `<div class="chapin">${inner(c)}</div>` : ''}</div>`;
+    }).join('')}
     <div class="spacer"></div>
     <div class="small center">💬 話してみる　🔄 役を交代　✅ 最後までできた</div></div>`;
 }
@@ -1285,7 +1304,7 @@ function tourBody(it, p) {
     chat += it.got || (it.phase === 'reply' && !th) ? bub({ w: 'them', en: tourEn(it), ja: l.ja, voice: s.voice })
       : `<div class="them hid" data-act="tagain"><span class="face">${s.face}</span>🔊 ……（よく聞いてね）</div>`;
   }
-  const tools = '<div class="tools"><button data-act="tagain">🔁 もう一度</button><button data-act="tslow">🐢 ゆっくり</button></div>';
+  const tools = '<div class="tools"><button data-act="tagain">🔁 もう一度</button><button data-act="tslow">🐢 ゆっくり</button><button data-act="tfast">🐇 普通の速さ</button></div>';
   const addr = l.addr ? addrBtn : '';
   if (it.phase === 'listen' && th) {
     panel = '<div class="kind lis">👂 聞く番</div><div class="note">相手が話しているよ…</div>'; dock = '<button class="btn sub" data-act="treply">返事をする ▶</button>';
@@ -1465,7 +1484,9 @@ function personView() {
     <div class="lbl">判定の厳しさ</div>
     <div class="seg">${Object.entries(LEVELS).map(([k, L]) => `<button data-level="${k}" class="${(V.level || p.level) === k ? 'on' : ''}">${L.name}</button>`).join('')}</div>
     <button class="btn" data-act="savePerson">保存</button>
-    ${V.pid ? `<button class="btn sub" data-act="resetPerson" data-sure="0">記録を消して最初から</button><button class="btn sub red" data-act="delPerson" data-sure="0">この人を消す</button>` : ''}
+    ${V.pid ? `<button class="btn sub" data-act="resetStars" data-sure="0">⭐ 星の数を0に戻す（いま ⭐${starNum(p.stars)}）</button>
+      <div class="small">${p.kid ? '「香港めぐりすごろく」も最初のマスに戻ります。' : ''}覚えた言葉・続けた日数・「香港の旅」の✅は残ります。</div>
+      <button class="btn sub" data-act="resetPerson" data-sure="0">記録を消して最初から</button><button class="btn sub red" data-act="delPerson" data-sure="0">この人を消す</button>` : ''}
   </div>`;
 }
 
@@ -1483,10 +1504,11 @@ function bind() {
     e.preventDefault(); e.stopPropagation(); stopListen();
     const t = V.name === 'run' ? target() : null;   // 1語だけの言葉は、単語を聞くのもお手本を聞くのと同じ（版30）
     if (t && !t.st.passed && norm(b.dataset.say) === tokens(t.c.en).map(norm).join(' ')) t.st.revealed = true;
-    say(b.dataset.say, { slow: !!b.dataset.slow, voice: b.dataset.voice || undefined });
+    say(b.dataset.say, { sp: b.dataset.slow ? 1 : 0, voice: b.dataset.voice || undefined });
   }));
   document.querySelectorAll('[data-tour]').forEach((b) => b.addEventListener('click', () => go({ name: 'scene', sid: b.dataset.tour })));
   document.querySelectorAll('[data-through]').forEach((b) => b.addEventListener('click', () => startTour(TOUR.chapters.find((c) => c.id === b.dataset.through).scenes, 'through', b.dataset.through)));
+  document.querySelectorAll('[data-chap]').forEach((b) => b.addEventListener('click', () => { V.open = V.open === b.dataset.chap ? '' : b.dataset.chap; render(); }));
   document.querySelectorAll('[data-spot]').forEach((b) => b.addEventListener('click', () => { const i = +b.dataset.spot; V.open = V.open === i ? -1 : i; render(); }));
   document.querySelectorAll('[data-scene]').forEach((b) => b.addEventListener('click', () => { V.scene = b.dataset.scene; render(); }));
   document.querySelectorAll('[data-big]').forEach((b) => b.addEventListener('click', () => { V.big = b.dataset.big; render(); }));
@@ -1538,6 +1560,13 @@ async function act(a, el) {
         else { S.people = S.people.filter((q) => q.id !== V.pid); if (S.settings.cur === V.pid) S.settings.cur = ''; toast('消しました'); }
         save(); go({ name: 'settings' }); break;
       }
+      // 星だけを0に戻す（12/22 ユーザー・版33）。すごろくは最初のマスから（road: -1 で、また「着いた！」を見せる）。言葉の記録・練習した日・香港の旅は残す
+      case 'resetStars': {
+        if (el.dataset.sure !== '1') { el.dataset.sure = '1'; el.textContent = 'もう一度押すと、星が0になります'; break; }
+        const x = S.people.find((q) => q.id === V.pid);
+        x.stars = 0; x.road = -1; for (const k in x.days) x.days[k].stars = 0;
+        save(); keepPerson(); render(); toast('星の数を0に戻しました'); break;
+      }
       case 'export': {
         keepSettings();
         const data = { v: 2, people: S.people, depart: S.settings.depart, trip: S.settings.trip };
@@ -1559,19 +1588,24 @@ async function act(a, el) {
       case 'today': startRun(buildToday(p), '今日の練習'); break;
       case 'listenOnly': { const q = buildListen(p); if (q.length < 1) { toast('もう少し言葉を覚えてからできるよ'); break; } startRun(q, '聞くだけ'); break; }
       case 'trip': go({ name: 'trip', scene: 'eat' }); break;
+      case 'popMap': V.pop = 'map'; render(); { const n = $('.pop .st.now'); if (n) n.scrollIntoView({ block: 'center' }); } break;
+      case 'popSpeed': V.pop = 'speed'; render(); break;
+      case 'popOff': V.pop = null; render(); break;
+      case 'popIn': break;   // 別枠の中の、ボタンでない所を押しても閉じない
       case 'road': go({ name: 'road', open: roadPos(p) }); break;
       case 'closeBig': V.big = null; render(); break;
       case 'saveVoices': await saveVoices(p); break;
       // 練習
-      case 'quit': if (it.type === 'tour') { tourSettle(it); go({ name: 'tour' }); break; }
+      case 'quit': if (it.type === 'tour') { tourSettle(it); go({ name: 'tour', from: it.sid }); break; }
         settleCard(curItem()); if (V.stats.did) go({ name: 'end', stats: V.stats }); else go({ name: 'home' }); break;
       case 'hint': { const t = target(); t.st.hint = 1; t.st.ask = null; render(); break; }
       case 'reveal': { const t = target(); Object.assign(t.st, { stage: 'model', revealed: true, ask: null, miss: 0 }); render(); say(t.c.en); break; }
       case 'kana': target().st.kana = true; render(); break;
-      case 'play': case 'slow': {
+      case 'play': case 'slow': case 'fast': {
         const t = target();
+        if (V.pop) { V.pop = null; render(); }
         if (!t.st.passed) t.st.revealed = true;   // 言えなかったあと、お手本を聞いてから言えたときも、答えを聞いたのと同じ（次の日にもう一度。12/22 ユーザー・版30）
-        say(t.c.en, { slow: a === 'slow' });   // 版20：聞くだけ。言うときは 🎤 を押す
+        say(t.c.en, { sp: { play: 0, slow: 1, fast: 2 }[a] });   // 版20：聞くだけ。言うときは 🎤 を押す
         break;
       }
       case 'mine': { const t = target(); if (t && t.st.mine) A.play(t.st.mine); break; }
@@ -1579,9 +1613,9 @@ async function act(a, el) {
       case 'again': { const t = target(); if (!t) break; if (!hasAzure()) { toast('発音の判定には Azure のキーが要ります（おとなの設定）'); break; } t.st.ask = null; render(); autoListen(); break; }
       case 'next': A.stopPlay(); nextStep(); break;   // 前の言葉の声が、次の画面で鳴らないように（版29）
       case 'lplay': say(cardFor(p, CARD[it.cid]).en, { voice: it.voice }); break;
-      case 'lslow': say(cardFor(p, CARD[it.cid]).en, { voice: it.voice, slow: true }); break;
+      case 'lslow': case 'lfast': say(cardFor(p, CARD[it.cid]).en, { voice: it.voice, sp: a === 'lslow' ? 1 : 2 }); break;
       // 香港の旅（版31）
-      case 'tour': go({ name: 'tour' }); break;
+      case 'tour': go({ name: 'tour', from: V.sid }); break;
       case 'tourTalk': startTour([V.sid], 'talk'); break;
       case 'tourSwap': startTour([V.sid], 'swap'); break;
       case 'addr': V.addr = true; render(); break;
@@ -1589,9 +1623,11 @@ async function act(a, el) {
       case 'treply': A.stopPlay(); it.phase = 'reply'; render(); break;
       case 'hint2': target().st.hint = 2; render(); break;
       case 'tsorry': if (!hasAzure()) { toast('聞き返すには Azure のキーが要ります（おとなの設定）'); break; } it.sorry = freshState({ stage: 'model' }); render(); autoListen(); break;
-      case 'tagain': case 'tslow': {
-        if (it.type === 'tour') { say(tourEn(it), { voice: TOUR.scenes[it.sid].voice, slow: a === 'tslow' }); break; }
-         const x = lastThem(it, p); if (x) say(x.l.en, { voice: COURSE.find((s) => s.id === it.sid).partner, slow: a === 'tslow' }); break; }
+      case 'tagain': case 'tslow': case 'tfast': {
+        const sp = { tagain: 0, tslow: 1, tfast: 2 }[a];
+        if (it.type === 'tour') { say(tourEn(it), { voice: TOUR.scenes[it.sid].voice, sp }); break; }
+        const x = lastThem(it, p); if (x) say(x.l.en, { voice: COURSE.find((s) => s.id === it.sid).partner, sp }); break;
+      }
       case 'tja': { const x = lastThem(it, p); if (x) { it.showJa[x.i] = true; render(); } break; }
       case 'tnext': A.stopPlay(); it.pos++; it.sub = freshState(); render(); talkArrive(); break;
     }
@@ -1649,7 +1685,7 @@ async function saveVoices(p) {
   const list = Object.values(CARD).filter((c) => c.trip).map((c) => cardFor(p, c)).filter(Boolean);
   let n = 0, bad = 0;
   try {
-    for (const c of list) { busy(`声を保存しています… ${++n} / ${list.length}`); if (!DEMO) { try { await voiceData(c.en, false, S.settings.voice, true); } catch (e) { if (/キーか地域|部品|ネットにつながっていない/.test(e.message)) throw e; bad++; } } }
+    for (const c of list) { busy(`声を保存しています… ${++n} / ${list.length}`); if (!DEMO) { try { await voiceData(c.en, 0, S.settings.voice, true); } catch (e) { if (/キーか地域|部品|ネットにつながっていない/.test(e.message)) throw e; bad++; } } }
   } finally { busy(); }
   // Azure の無料の量（1分に20回ほど）を越えると待ちながら作るので、全部で数分かかることがある
   toast(bad ? `${list.length - bad}個の声を保存しました。${bad}個は作れなかったので、あとでもう一度押してください` : `${list.length}個の声を保存しました。電波がなくても鳴らせます`, 6000);
@@ -1768,10 +1804,10 @@ async function scoreIt(rec) {
 }
 
 // ───────── 試しモード（確認用） ─────────
-function demoSpeak(text, slow) {
+function demoSpeak(text, sp) {
   return new Promise((r) => {
     if (!window.speechSynthesis) return r();
-    const u = new SpeechSynthesisUtterance(text); u.lang = 'en-US'; u.rate = slow ? 0.7 : 1; u.volume = 0; u.onend = r; u.onerror = r;
+    const u = new SpeechSynthesisUtterance(text); u.lang = 'en-US'; u.rate = [0.9, 0.7, 1.1][sp]; u.volume = 0; u.onend = r; u.onerror = r;
     speechSynthesis.cancel(); speechSynthesis.speak(u); setTimeout(r, 1500);
   });
 }
