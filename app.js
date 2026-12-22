@@ -6,8 +6,8 @@
 'use strict';
 
 const DEMO = /[?&]demo\b/.test(location.search);   // 確認用：キーなしで流れだけ動かす（点数はでたらめ）
-const STORE = 'eikaiwa.v2';
-const VERSION = '28（12/21）';   // 直したら index.html の ?v=（3つ）と sw.js の CACHE と一緒に上げる
+const STORE = DEMO ? 'eikaiwa.demo' : 'eikaiwa.v2';   // 試しモードのでたらめな点が、本物の記録に混ざらないように分ける（版29）
+const VERSION = '29（12/22）';   // 直したら index.html の ?v=（3つ）と sw.js の CACHE と一緒に上げる
 
 // ───────── 小さな道具 ─────────
 const $ = (q) => document.querySelector(q);
@@ -37,7 +37,9 @@ function busy(msg) {
 const capName = (s) => String(s || '').trim().replace(/\b[a-z]/g, (c) => c.toUpperCase());
 const NUMW = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen',
   'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty'];
-const numWord = (n) => NUMW[n] || String(n);
+const TENS = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
+// 21〜99 も英語の数にする（版29。前は 20 までで、おとなの年齢は「I'm 45.」と数字のまま出た）
+const numWord = (n) => NUMW[n] || (n > 20 && n < 100 ? TENS[Math.floor(n / 10)] + (n % 10 ? '-' + NUMW[n % 10] : '') : String(n));
 
 // ───────── 保存 ─────────
 // S = { settings: {azureKey, azureRegion, voice, depart, cur}, people: [人] }
@@ -50,6 +52,7 @@ function loadStore() {
   s = s || {};
   s.settings = Object.assign({ azureKey: '', azureRegion: 'japaneast', voice: 'en-US-JennyNeural', depart: '', cur: '' }, s.settings || {});
   s.people = s.people || [];
+  if (!DEMO) {
   // 版10までの練習と記録は使わない（12/20 ユーザーが「まっさらで始める」と決めた）。Azure のキーと声だけ引き継ぐ
   try {
     const old = JSON.parse(localStorage.getItem('eikaiwa.v1') || 'null');
@@ -59,6 +62,7 @@ function loadStore() {
     }
     if (old) { localStorage.setItem(STORE, JSON.stringify(s)); localStorage.removeItem('eikaiwa.v1'); }
   } catch (e) { /* 前の記録が読めなくても始められる */ }
+  }
   if (DEMO && !s.people.length) s.people.push(newPerson({ name: 'ためし', en: 'Ken', age: 11, kid: true }));
   return s;
 }
@@ -118,6 +122,8 @@ const GAPS = [1, 3, 7, 14, 30];
 function srsPass(rec, soft) {
   // soft：答えを聞いてから言えた。間はのばさず、次の日にもう一度
   if (soft) { rec.lv = Math.max(1, rec.lv || 0); rec.due = addDays(today(), 1); return rec; }
+  // まだ日が来ていない物（地図から同じ日に何度もやったとき）は、間をのばさない（版29。前は1日に5回やると1か月後になった）
+  if (rec.due > today()) return rec;
   rec.lv = Math.min(GAPS.length, (rec.lv || 0) + 1);
   rec.due = addDays(today(), GAPS[rec.lv - 1]);
   return rec;
@@ -156,7 +162,8 @@ function listenItem(p, id, known) {
   const c = cardFor(p, CARD[id]); if (!c) return null;
   const sameStep = known.filter((k) => k !== id && CARD[k] && CARD[k].step === c.step);
   const others = shuffle(known.filter((k) => k !== id && !sameStep.includes(k)));
-  const wrong = shuffle(sameStep).concat(others).filter((k) => cardFor(p, CARD[k]) && cardFor(p, CARD[k]).en !== c.en && cardFor(p, CARD[k]).ja !== c.ja);
+  const same = (a, b) => tokens(a).map(norm).join(' ') === tokens(b).map(norm).join(' ');   // Sorry. と Sorry? は聞き分けられないので、一緒に出さない（版29）
+  const wrong = shuffle(sameStep).concat(others).filter((k) => cardFor(p, CARD[k]) && !same(cardFor(p, CARD[k]).en, c.en) && cardFor(p, CARD[k]).ja !== c.ja);
   const opts = [];
   for (const k of wrong) { if (opts.length >= 2) break; if (!opts.some((o) => CARD[o].ja === CARD[k].ja)) opts.push(k); }
   if (opts.length < 2) return null;
@@ -445,7 +452,7 @@ async function synth(text, slow, voice, patient) {
   for (let i = 0; i < (patient ? 8 : 4); i++) {
     try { return await synthQueued(text, slow, voice); } catch (e) {
       last = e;
-      if (/キーか地域/.test(e.message)) throw e;   // キーの間違いは何度やっても同じ
+      if (/キーか地域|ネットにつながっていない/.test(e.message)) throw e;   // キーの間違い・電波なしは何度やっても同じ
       if (/使いすぎ/.test(e.message)) {
         if (!patient) toast('Azure が混んでいます。少し待ってから鳴らします…', 8000);
         await sleep(patient ? 15000 : 3000 * (i + 1));
@@ -456,6 +463,7 @@ async function synth(text, slow, voice, patient) {
 }
 function azureErr(d) {
   d = String(d || '');
+  if (navigator.onLine === false) return 'ネットにつながっていないので、Azure が使えません。電波を確かめてください';   // 電波がないときも 1006 で返り、キーの間違いと出ていた（版29）
   if (/401|1006|authentication|Unauthorized/i.test(d)) return 'Azure のキーか地域が違うようです（おとなの設定）';
   if (/429|quota|Throttl|too many/i.test(d)) return 'Azure の無料の量を使い切ったか、使いすぎです。少し待ってください';
   return 'Azure につながりませんでした：' + d.slice(0, 120);
@@ -489,7 +497,7 @@ async function assess(pcm, ref) {
     rec.canceled = (s, e) => { if (e.reason === SpeechSDK.CancellationReason.Error) fin(new Error(azureErr(e.errorDetails))); else fin(); };
     rec.sessionStopped = () => fin();
     rec.startContinuousRecognitionAsync(() => {}, (e) => fin(new Error(azureErr(e))));
-    setTimeout(() => fin(), 20000);
+    setTimeout(() => fin(segs.length ? null : new Error('Azure から返事がありませんでした。ネットにつながっているか確かめてください')), 20000);
   });
 }
 // 区切りごとの結果を1つにまとめる
@@ -538,7 +546,8 @@ function mergeAssess(segs, ref) {
 }
 // お手本の単語の順に、聞こえた単語を当てはめる（見つからない単語は Omission）。画面の色づけ（alignWords）と同じ当てはめ方
 function fillOmissions(en, words) {
-  const ref = tokens(en), ws = words.filter((w) => w.err !== 'Insertion');
+  // Azure の Omission は使わず、ここで決め直す。間をあけて2つの区切りになると、あとの区切りで言えた単語にも、前の区切りの Omission が当たっていた（版29）
+  const ref = tokens(en), ws = words.filter((w) => w.err !== 'Insertion' && w.err !== 'Omission');
   const out = [], used = new Set(); let k = 0;
   for (const t of ref) {
     let m = null;
@@ -805,6 +814,7 @@ const PRAISE = { 3: ['かんぺき！', 'すごすぎる！', 'ネイティブ�
 
 // ───────── 画面 ─────────
 let V = { name: 'who' };   // いまの画面
+let seen = { v: null, key: '', top: 0 };   // 同じ画面を描き直したとき、見ていた所へ戻すため（版29。すごろくの下のほうのマスを押すと、一番上へ戻っていた）
 function go(v) {
   stopListen(); A.stopPlay();
   if (newVer && (v.name === 'home' || v.name === 'who') && loadNew()) return;   // 新しい版が出ていたら、ここで読み直す（版21）
@@ -815,8 +825,12 @@ function render() {
   const p = me();
   if (!p && !['who', 'settings', 'person'].includes(V.name)) V = { name: 'who' };
   const html = { who: whoView, home: homeView, run: runView, end: endView, trip: tripView, settings: settingsView, person: personView, road: roadView }[V.name]();
+  const it = V.name === 'run' ? curItem() : null, old = $('.body');
+  const key = [V.name, V.scene || '', V.i || 0, it ? it.stage + (it.res ? 1 : 0) : ''].join('|');
+  if (seen.v !== V || seen.key !== key) seen = { v: V, key, top: 0 }; else if (old) seen.top = old.scrollTop;
   $('#app').innerHTML = (DEMO ? '<div class="demo">試しモード（キーなし・点数と説明はでたらめです）</div>' : '') + html;
   bind(); paintMic();
+  if (seen.top && $('.body')) $('.body').scrollTop = seen.top;
   // やりとりは、下のボタンの所が見えるように一番下まで送る（上の会話はさかのぼって見られる）
   const t = $('.body.talk'); if (t) t.scrollTop = t.scrollHeight;
   // すごろくの地図は、開いたとき今いるマスが見える所まで送る
@@ -1182,7 +1196,7 @@ function settingsView() {
 }
 const ICONS = ['🧒', '👦', '👧', '🧑', '👩', '👨', '🐼', '🐯', '🐶', '🐱'];
 function personView() {
-  const p = S.people.find((x) => x.id === V.pid) || newPerson({});
+  const p = S.people.find((x) => x.id === V.pid) || newPerson({ kid: V.kid != null ? V.kid : true });   // 新しい人は、保存される厳しさ・アイコンを見せる（版29）
   const kid = V.kid != null ? V.kid : p.kid;
   return bar(V.pid ? '練習する人を直す' : '練習する人を作る', '', backBtn(V.from || 'settings')) + `<div class="body">
     <div class="lbl">呼び名（画面に出る名前）</div><input type="text" id="pname" value="${esc(p.name)}" placeholder="例：はなこ">
@@ -1275,7 +1289,7 @@ async function act(a, el) {
       case 'import': {
         let d; try { d = JSON.parse($('#xfer').value); } catch (e) { toast('貼りつけた文字が読めません'); break; }
         if (!d || d.v !== 2 || !Array.isArray(d.people)) { toast('この版の「写す」で作った文字を貼ってください'); break; }
-        S.people = d.people; if (d.depart) S.settings.depart = d.depart;
+        S.people = d.people.filter((q) => q && q.id).map((q) => newPerson(q)); if (d.depart) S.settings.depart = d.depart;
         if (d.keys) Object.assign(S.settings, { azureKey: d.keys.azureKey || S.settings.azureKey, azureRegion: d.keys.azureRegion || S.settings.azureRegion });
         if (!S.people.some((q) => q.id === S.settings.cur)) S.settings.cur = '';
         save(); toast(`${S.people.length}人分の記録を取り込みました${d.keys ? '（キーも）' : ''}`); go({ name: 'who' }); break;
@@ -1299,13 +1313,13 @@ async function act(a, el) {
       }
       case 'mine': { const t = target(); if (t && t.st.mine) A.play(t.st.mine); break; }
       // 版25（12/21 ユーザー）：前は前の画面に戻ってから 🎤 を待ったので、もう一度 🎤 を押す二度手間だった。この画面のまま、すぐ聞く
-      case 'again': { const t = target(); if (!t) break; if (!hasAzure()) { toast('発音の判定には Azure のキーが要ります（おとなの設定）'); break; } Object.assign(t.st, { ask: null, miss: 0 }); render(); autoListen(); break; }
-      case 'next': nextStep(); break;
+      case 'again': { const t = target(); if (!t) break; if (!hasAzure()) { toast('発音の判定には Azure のキーが要ります（おとなの設定）'); break; } t.st.ask = null; render(); autoListen(); break; }
+      case 'next': A.stopPlay(); nextStep(); break;   // 前の言葉の声が、次の画面で鳴らないように（版29）
       case 'lplay': say(cardFor(p, CARD[it.cid]).en, { voice: it.voice }); break;
       case 'lslow': say(cardFor(p, CARD[it.cid]).en, { voice: it.voice, slow: true }); break;
       case 'tagain': case 'tslow': { const x = lastThem(it, p); if (x) say(x.l.en, { voice: COURSE.find((s) => s.id === it.sid).partner, slow: a === 'tslow' }); break; }
       case 'tja': { const x = lastThem(it, p); if (x) { it.showJa[x.i] = true; render(); } break; }
-      case 'tnext': it.pos++; it.sub = freshState(); render(); talkArrive(); break;
+      case 'tnext': A.stopPlay(); it.pos++; it.sub = freshState(); render(); talkArrive(); break;
     }
   } catch (e) { busy(); toast(e.message || String(e), 6000); }
 }
@@ -1359,7 +1373,7 @@ async function saveVoices(p) {
   const list = Object.values(CARD).filter((c) => c.trip).map((c) => cardFor(p, c)).filter(Boolean);
   let n = 0, bad = 0;
   try {
-    for (const c of list) { busy(`声を保存しています… ${++n} / ${list.length}`); if (!DEMO) { try { await voiceData(c.en, false, S.settings.voice, true); } catch (e) { if (/キーか地域|部品/.test(e.message)) throw e; bad++; } } }
+    for (const c of list) { busy(`声を保存しています… ${++n} / ${list.length}`); if (!DEMO) { try { await voiceData(c.en, false, S.settings.voice, true); } catch (e) { if (/キーか地域|部品|ネットにつながっていない/.test(e.message)) throw e; bad++; } } }
   } finally { busy(); }
   // Azure の無料の量（1分に20回ほど）を越えると待ちながら作るので、全部で数分かかることがある
   toast(bad ? `${list.length - bad}個の声を保存しました。${bad}個は作れなかったので、あとでもう一度押してください` : `${list.length}個の声を保存しました。電波がなくても鳴らせます`, 6000);
@@ -1404,7 +1418,9 @@ async function autoListen(tok = stopListen()) {
   // iPhone で音の仕組みが止まったままのときは、もう一度 🎤 を押してもらう（押せば動く）
   if (!DEMO && A.ctx.state !== 'running') { LS.phase = null; LS.st = null; A.release(); st.ask = 'tap'; render(); return; }
   LS.phase = 'go'; paintMic(); A.beep();
-  const r = await A.listen({ wait: st.stage === 'think' ? 15 : 7, onSpeech: () => { if (live()) { LS.phase = 'hear'; paintMic(); } } });
+  let r;
+  try { r = await A.listen({ wait: st.stage === 'think' ? 15 : 7, onSpeech: () => { if (live()) { LS.phase = 'hear'; paintMic(); } } }); }
+  catch (e) { A.rec = false; if (live()) { LS.phase = null; LS.st = null; st.ask = 'tap'; render(); } if (!LS.phase) A.release(); return; }   // 録音を始められないとき、「どうぞ」のまま固まらない（版29）
   const ok = live();
   if (ok) { LS.phase = null; LS.st = null; }
   if (!LS.phase) A.release();   // マイクを開いたままだと、iPhone ではお手本の声がとても小さくなる
@@ -1437,7 +1453,7 @@ function bindMic(b) {
     if (!hasAzure()) { toast('発音の判定には Azure のキーが要ります（おとなの設定）'); return; }
     const t = target(); if (!t) return;
     if (LS.phase && LS.st === t.st) { if (LS.phase !== 'prep') A.endListen('stop'); return; }
-    Object.assign(t.st, { ask: null, miss: 0 });
+    t.st.ask = null;   // miss は消さない（版29。押すたびに 0 に戻していたので、3回目の「マイクの近くで」が出なかった）
     const note = b.nextElementSibling; if (note) note.textContent = b.dataset.label;
     autoListen();
   });
@@ -1518,7 +1534,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
 // iPhone のホーム画面のアイコンは、前に開いた画面をそのまま続けて読み直さないことがある。公開先も index.html を
 // 10分まで手元に残す。そのため直した版が届かず、古い版のまま動いた（12/21「おさらいでまだ勝手にマイクが入る」）。
 // 開いたとき・画面に戻ったときに、公開中の index.html を手元に残った物を使わずに見て、版が新しければ読み直す。
-// 練習の途中では読み直さず、ホームか「だれが練習する？」に戻ったときに読み直す
+// 練習や設定の途中では読み直さず（版29。設定でキーを入れかけて、ほかのアプリから戻ると消えていた）、ホームか「だれが練習する？」に戻ったときに読み直す
 const MY_V = ((/app\.js\?v=(\d+)/.exec(Array.from(document.scripts).map((s) => s.src).join(' ')) || [])[1]) || '';
 let newVer = '', reloading = false;
 async function checkUpdate() {
@@ -1526,7 +1542,7 @@ async function checkUpdate() {
   try {
     const t = await (await fetch('index.html?check=' + Date.now(), { cache: 'no-store' })).text();
     const m = /app\.js\?v=(\d+)/.exec(t);
-    if (m && m[1] !== MY_V) { newVer = m[1]; if (V.name !== 'run' && !LS.phase) loadNew(); }
+    if (m && m[1] !== MY_V) { newVer = m[1]; if (V.name === 'who' || V.name === 'home') loadNew(); }
   } catch (e) { /* 電波がないときは、いまの版のまま */ }
 }
 function loadNew() {
