@@ -7,7 +7,7 @@
 
 const DEMO = /[?&]demo\b/.test(location.search);   // 確認用：キーなしで流れだけ動かす（点数はでたらめ）
 const STORE = DEMO ? 'eikaiwa.demo' : 'eikaiwa.v2';   // 試しモードのでたらめな点が、本物の記録に混ざらないように分ける（版29）
-const VERSION = '37（12/22）';   // 直したら index.html の ?v=（3つ）と sw.js の CACHE と一緒に上げる
+const VERSION = '38（12/22）';   // 直したら index.html の ?v=（3つ）と sw.js の CACHE と一緒に上げる
 
 // ───────── 小さな道具 ─────────
 const $ = (q) => document.querySelector(q);
@@ -925,18 +925,22 @@ function departText() {
   if (n > -14) return '<span>✈ 香港<b>楽しんで！</b></span>';
   return '';
 }
+// ステップの番号（①②…。COURSE の順。12/22 ユーザー「何番のステップの言葉か書かないと意味が分からない」・版38）
+const stepNo = (id) => { const n = COURSE.findIndex((s) => s.id === id) + 1; return 'ステップ' + (n <= 20 ? String.fromCharCode(0x245F + n) : n); };
 function stepBtn(p, i) {
   const st = COURSE[i], open = stepOpen(p, i), done = stepDone(p, st);
   const cnt = isTalk(st) ? (done ? '✅' : '') : (() => { const cs = stepCards(p, st); const k = cs.filter((c) => p.cards[c.id]).length; return `${done ? '✅ ' : ''}${k}/${cs.length}`; })();
-  return `<button class="st ${i === currentStepIndex(p) ? 'now' : ''} ${open ? '' : 'lock'}" data-step="${i}"><span class="e">${st.icon}</span><span class="n">${esc(st.title)}</span><small>${open ? cnt : '🔒'}</small></button>`;
+  return `<button class="st ${i === currentStepIndex(p) ? 'now' : ''} ${open ? '' : 'lock'}" data-step="${i}"><span class="e">${st.icon}</span><span class="n"><span class="no">${stepNo(st.id)}</span> <span class="nb">${esc(st.title)}</span></span><small>${open ? cnt : '🔒'}</small></button>`;
 }
 // 始めるボタンの名前は、下のタブと同じにする（12/22 ユーザー「もっと練習する」では分かりにくい・版37。香港の旅の go2 も同じ）
 function homeView() {
   const p = me(), t = today(), q = buildToday(p);
-  const rv = q.filter((x) => x.type === 'review').length, nw = q.filter((x) => x.type === 'new').length, tk = q.filter((x) => x.type === 'talk').length;
+  const rv = q.filter((x) => x.type === 'review').length;
+  const nw = {}; for (const x of q) if (x.type === 'new') { const s = CARD[x.cid].step; nw[s] = (nw[s] || 0) + 1; }   // 新しい言葉は、2つのステップにまたがることがある
   const doneToday = p.days[t] && p.days[t].n > 0;
   const cur = currentStepIndex(p);
-  const sub = [rv ? `おさらい ${rv}` : '', nw ? `新しい言葉 ${nw}` : '', tk ? `やりとり ${tk}` : ''].filter(Boolean).join('・') || '聞いて選ぶ';
+  const sub = [rv ? `おさらい ${rv}つ` : '', ...Object.keys(nw).map((s) => `${stepNo(s)} 新しい言葉 ${nw[s]}つ`), ...q.filter((x) => x.type === 'talk').map((x) => `${stepNo(x.sid)} やりとり`)]
+    .filter(Boolean).map((s) => `<span class="nb">${s}</span>`).join('・') || '聞いて選ぶ';
   return bar('📘 言葉の練習', whoName(p), backBtn('who', '交代')) + `<div class="body">
     ${hasAzure() ? '' : '<div class="hint">おとなの方へ：「⚙ おとなの設定」で Azure のキーを入れると、お手本の声と発音の判定が使えます。</div>'}
     <div class="mini">${departText()}<span>🔥 続けて<b>${streak(p)}日</b></span><span>⭐<b>${starNum(p.stars)}</b></span></div>

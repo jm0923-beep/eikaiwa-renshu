@@ -85,6 +85,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .st.lock { opacity: .45; }
 .st .e { font-size: 20px; }
 .st .n { flex: 1; }
+.st .no { color: #0369a1; font-size: 13px; }
+.nb { display: inline-block; }
 .st small { color: #64748b; font-weight: normal; font-size: 13px; }
 
 /* カード */
