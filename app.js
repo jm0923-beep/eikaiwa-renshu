@@ -7,7 +7,7 @@
 
 const DEMO = /[?&]demo\b/.test(location.search);   // 確認用：キーなしで流れだけ動かす（点数はでたらめ）
 const STORE = DEMO ? 'eikaiwa.demo' : 'eikaiwa.v2';   // 試しモードのでたらめな点が、本物の記録に混ざらないように分ける（版29）
-const VERSION = '29（12/22）';   // 直したら index.html の ?v=（3つ）と sw.js の CACHE と一緒に上げる
+const VERSION = '30（12/22）';   // 直したら index.html の ?v=（3つ）と sw.js の CACHE と一緒に上げる
 
 // ───────── 小さな道具 ─────────
 const $ = (q) => document.querySelector(q);
@@ -1225,6 +1225,8 @@ function bind() {
   document.querySelectorAll('[data-pick]').forEach((b) => b.addEventListener('click', () => pickChoice(b.dataset.pick)));
   document.querySelectorAll('[data-say]').forEach((b) => b.addEventListener('click', (e) => {
     e.preventDefault(); e.stopPropagation(); stopListen();
+    const t = V.name === 'run' ? target() : null;   // 1語だけの言葉は、単語を聞くのもお手本を聞くのと同じ（版30）
+    if (t && !t.st.passed && norm(b.dataset.say) === tokens(t.c.en).map(norm).join(' ')) t.st.revealed = true;
     say(b.dataset.say, { slow: !!b.dataset.slow, voice: b.dataset.voice || undefined });
   }));
   document.querySelectorAll('[data-spot]').forEach((b) => b.addEventListener('click', () => { const i = +b.dataset.spot; V.open = V.open === i ? -1 : i; render(); }));
@@ -1308,6 +1310,7 @@ async function act(a, el) {
       case 'kana': target().st.kana = true; render(); break;
       case 'play': case 'slow': {
         const t = target();
+        if (!t.st.passed) t.st.revealed = true;   // 言えなかったあと、お手本を聞いてから言えたときも、答えを聞いたのと同じ（次の日にもう一度。12/22 ユーザー・版30）
         say(t.c.en, { slow: a === 'slow' });   // 版20：聞くだけ。言うときは 🎤 を押す
         break;
       }
