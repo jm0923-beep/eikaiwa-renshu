@@ -73,7 +73,7 @@ tools/serve.js  確認用のサーバー（http://localhost:8790/、.claude/laun
   - 同じ画面を描き直したとき、見ていた所へ戻す（`seen`。すごろくの下のマスを押すと一番上へ戻っていた）
   - 電波がないときに「キーが違う」と出ていた。聞いて選ぶに Sorry. と Sorry? を一緒に出さない。21歳からの年齢も英語の数にする。新しくおとなを作るとき、見えている厳しさ・アイコンと保存される物が違った
   - 新しい版の読み直しは、ホームと「だれが練習する？」だけ（設定の途中で、入れかけのキーが消えないように）。試しモードの記録は `eikaiwa.demo` に分ける
-  - `sw.js`：同じ公開先のほかのソフト（国旗当てなど）がしまった物は消さない。`?check=` はしまわない。音声の部品もしまって先に使う（そのため index.html の script に `crossorigin` が要る）
+  - `sw.js`：同じ公開先（jm0923-beep.github.io）のほかのソフトがしまった物は消さない。`?check=` はしまわない。音声の部品もしまって先に使う（そのため index.html の script に `crossorigin` が要る）
 
 ## まだ
 - 公開済み：https://jm0923-beep.github.io/eikaiwa-renshu/ （GitHub jm0923-beep/eikaiwa-renshu・公開・GitHub Pages の main）。直したら commit・push すると1〜2分で変わる
