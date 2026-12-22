@@ -26,8 +26,17 @@ button { font: inherit; color: inherit; cursor: pointer; }
 }
 .body > * { flex-shrink: 0; }
 .spacer { flex: 1 1 0; min-height: 4px; }
-/* 「次へ」は中身が長くても画面の下に隠れないよう、下に止めておく（iPhone の下の線の上。版27） */
-.body .btn[data-act="next"] { position: sticky; bottom: calc(10px + env(safe-area-inset-bottom)); z-index: 2; }
+/* 下の段（版32）：マイク・次へ など、いつも見えていてほしい物。中身（.body）とは別の場所なので、重ならない */
+.body.wd { padding-bottom: 12px; }
+.dock {
+  flex: none; display: flex; flex-direction: column; gap: 8px; background: #fffdf7; border-top: 2px solid #e2e8f0;
+  padding: 10px 16px max(14px, env(safe-area-inset-bottom)); box-shadow: 0 -4px 12px rgba(0,0,0,.05); font-size: 15px;
+}
+.dock .en { font-size: 26px; }
+.dock .link { padding: 2px 6px; }
+@media (max-height: 620px) { .dock .mic { width: 62px; height: 62px; font-size: 28px; } }   /* 小さい画面では、中身の見える所を広くする */
+@media (max-height: 700px) { .body.wd > .pic { font-size: 52px; } }
+@media (max-height: 450px) { #app { display: block; overflow-y: auto; } .body.wd { overflow: visible; } }   /* 横向きなど、とても低い画面では、下の段も一緒に動かす */
 .lbl { font-size: 13px; color: #475569; font-weight: bold; margin-top: 4px; }
 .note { font-size: 13px; color: #64748b; text-align: center; line-height: 1.6; }
 .note.big { font-size: 17px; }
@@ -88,14 +97,15 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .tip { background: #f0fdf4; border: 2px solid #bbf7d0; border-radius: 14px; padding: 9px 11px; font-size: 14px; line-height: 1.7; }
 .hintbox { text-align: center; font-size: 30px; font-weight: bold; color: #0369a1; letter-spacing: 2px; background: #f0f9ff; border-radius: 12px; padding: 6px; }
 .mic {
-  width: 100px; height: 100px; border-radius: 50%; background: #ef4444; color: #fff; display: flex; align-items: center;
-  justify-content: center; font-size: 42px; margin: 6px auto 0; box-shadow: 0 0 0 9px #fee2e2; border: 0; flex: none;
+  width: 80px; height: 80px; border-radius: 50%; background: #ef4444; color: #fff; display: flex; align-items: center;
+  justify-content: center; font-size: 34px; margin: 8px auto 10px; box-shadow: 0 0 0 7px #fee2e2; border: 0; flex: none;
   -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: none;
 }
-.mic.on { background: #b91c1c; box-shadow: 0 0 0 16px #fecaca; transform: scale(1.06); }
+/* 輪は、上下の余白（18px）からはみ出さない大きさにする（下の文字や「次へ」に重ねない。版32） */
+.mic.on { background: #b91c1c; box-shadow: 0 0 0 9px #fecaca; transform: scale(1.04); }
 .mic.go { animation: micgo 1s ease-in-out infinite; }   /* 🔴 どうぞ：話してよい合図 */
-@keyframes micgo { 50% { box-shadow: 0 0 0 22px #fee2e2; } }
-.mic + .note { position: relative; z-index: 1; margin-top: 12px; font-weight: bold; }   /* 輪の上に「どうぞ」などを見せる */
+@keyframes micgo { 50% { box-shadow: 0 0 0 14px #fee2e2; } }
+.mic + .note { font-weight: bold; }
 .words { font-size: 34px; font-weight: bold; text-align: center; line-height: 1.5; margin-top: 10px; }
 .words .w { display: inline-block; margin: 0 3px; }
 .ok { color: #16a34a; }
@@ -143,7 +153,6 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .panel .ja { font-size: 19px; }
 .panel .en { font-size: 28px; }
 .panel .words { font-size: 28px; margin-top: 0; }
-.panel .mic { width: 84px; height: 84px; font-size: 34px; }
 .panel .praise { font-size: 22px; }
 .panel .words + .praise { margin-top: -6px; }
 
@@ -179,7 +188,7 @@ textarea { height: 80px; resize: vertical; }
 
 .busy { position: fixed; inset: 0; background: rgba(255,255,255,.8); display: flex; align-items: center; justify-content: center; z-index: 20; font-size: 16px; color: #0369a1; font-weight: bold; text-align: center; padding: 20px; }
 #toast {
-  position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translateX(-50%); max-width: 440px; width: calc(100% - 32px);
+  position: fixed; left: 50%; bottom: calc(var(--dock, env(safe-area-inset-bottom)) + 14px); transform: translateX(-50%); max-width: 440px; width: calc(100% - 32px);
   background: rgba(31,41,55,.94); color: #fff; padding: 11px 14px; border-radius: 14px; font-size: 14.5px; line-height: 1.5;
   opacity: 0; pointer-events: none; transition: opacity .25s; z-index: 30;
 }

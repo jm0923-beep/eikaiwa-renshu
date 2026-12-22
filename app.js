@@ -7,7 +7,7 @@
 
 const DEMO = /[?&]demo\b/.test(location.search);   // 確認用：キーなしで流れだけ動かす（点数はでたらめ）
 const STORE = DEMO ? 'eikaiwa.demo' : 'eikaiwa.v2';   // 試しモードのでたらめな点が、本物の記録に混ざらないように分ける（版29）
-const VERSION = '31（12/22）';   // 直したら index.html の ?v=（3つ）と sw.js の CACHE と一緒に上げる
+const VERSION = '32（12/22）';   // 直したら index.html の ?v=（3つ）と sw.js の CACHE と一緒に上げる
 
 // ───────── 小さな道具 ─────────
 const $ = (q) => document.querySelector(q);
@@ -210,7 +210,7 @@ function markDay(p) { const t = today(); p.days[t] = p.days[t] || { stars: 0, n:
 //  ・音の仕組みが interrupted（中断）のまま戻らない → running でなければ、押したときに起こし直す
 // 録音は版13から「合図（ピッ）のあと、話し始めを待って、静かになったら自動で止める」形（listen）。マイクのボタンは押さなくてよい
 const A = {
-  ctx: null, stream: null, micP: null, nodes: null, chunks: [], rec: false, cur: null, seq: 0, lsEnd: null,
+  ctx: null, stream: null, micP: null, nodes: null, chunks: [], rec: false, cur: null, fx: null, seq: 0, lsEnd: null,
   unlock() {
     if (!this.ctx || this.ctx.state === 'closed') this.ctx = new (window.AudioContext || window.webkitAudioContext)();
     if (this.ctx.state !== 'running') { try { const r = this.ctx.resume(); if (r && r.catch) r.catch(() => {}); } catch (e) { /* 次に押したとき */ } }
@@ -233,7 +233,7 @@ const A = {
     return ctx.state === 'running';
   },
   // seq を進めると、作っている途中の声は鳴らさない（画面を移った・録音を始めた・ほかの声を頼んだ）
-  stopPlay() { this.seq++; if (this.cur) { const s = this.cur; this.cur = null; try { s.stop(); } catch (e) { /* もう止まっている */ } } },
+  stopPlay() { this.seq++; if (this.fx) { this.fx.disconnect(); this.fx = null; } if (this.cur) { const s = this.cur; this.cur = null; try { s.stop(); } catch (e) { /* もう止まっている */ } } },
   play(buf) {
     const ctx = this.unlock(); this.stopPlay();
     const s = ctx.createBufferSource(); s.buffer = buf; s.connect(ctx.destination); this.cur = s;
@@ -332,6 +332,35 @@ const A = {
   },
   release() { if (this.stream) { this.stream.getTracks().forEach((t) => t.stop()); this.stream = null; } },
 };
+// ───────── 正解・不正解の音（12/22 ユーザーの希望・版32。音のファイルは使わず、その場で作る） ─────────
+// ok：オルゴールのように上がる「ピロリロリン♪」／ng：下がりながらゆれる「ぽよよ〜ん」（こわい音・きつい音にしない）。返す物：長さ（秒）
+function chime(ctx, out, kind, t) {
+  const note = (type, at, len, vol, f0, f1, wob) => {
+    const o = ctx.createOscillator(), g = ctx.createGain(), s = t + at;
+    o.type = type; o.frequency.setValueAtTime(f0, s);
+    if (f1) o.frequency.exponentialRampToValueAtTime(f1, s + len * 0.7);
+    if (wob) { const l = ctx.createOscillator(), lg = ctx.createGain(); l.frequency.value = wob; lg.gain.value = f0 * 0.04; l.connect(lg); lg.connect(o.frequency); l.start(s); l.stop(s + len); }
+    g.gain.setValueAtTime(0.0001, s); g.gain.exponentialRampToValueAtTime(vol, s + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, s + len);
+    o.connect(g); g.connect(out); o.start(s); o.stop(s + len + 0.02);
+  };
+  if (kind === 'ok') {
+    [1047, 1319, 1568, 2093].forEach((f, i) => { const len = i === 3 ? 0.5 : 0.24; note('sine', i * 0.085, len, 0.2, f); note('sine', i * 0.085, len * 0.6, 0.05, f * 2); });
+    return 0.76;
+  }
+  note('triangle', 0, 0.2, 0.26, 740, 587); note('triangle', 0.17, 0.42, 0.26, 622, 440, 11);
+  return 0.6;
+}
+// 鳴らす。then：鳴り終わってからすること（まちがえたときの、お手本の声）。その間にほかの声・画面・マイクへ移っていたら何もしない
+async function sfx(kind, then) {
+  const seq = A.seq, here = () => seq === A.seq && !LS.phase;
+  let len = 0;
+  try {
+    if (A.unlock().state !== 'running') await A.wake(1500);   // マイクを手放した直後の iPhone は、しばらく止まっている
+    if (!here()) return;
+    if (A.ctx.state === 'running') { A.fx = A.ctx.createGain(); A.fx.connect(A.ctx.destination); len = chime(A.ctx, A.fx, kind, A.ctx.currentTime + 0.02); }
+  } catch (e) { /* 鳴らなくても、画面で分かる */ }
+  if (then) { await sleep(len * 1000); if (here()) then(); }
+}
 // 画面が隠れたら、聞くのをやめてマイクを手放す
 document.addEventListener('visibilitychange', () => { if (document.hidden) { stopListen(); A.release(); } });
 // 押したとき（iPhone は指を離したとき）に音の仕組みを起こす。止まっていても、次に押せば戻る
@@ -844,14 +873,21 @@ function render() {
   if (seen.v !== V || seen.key !== key) seen = { v: V, key, top: 0 }; else if (old) seen.top = old.scrollTop;
   $('#app').innerHTML = (DEMO ? '<div class="demo">試しモード（キーなし・点数と説明はでたらめです）</div>' : '') + html;
   bind(); paintMic();
+  // 知らせ（toast）は、下の段のボタンに重ならないよう、その上に出す（版32）
+  const dk = $('.dock'), rs = document.documentElement.style;
+  if (dk) rs.setProperty('--dock', dk.offsetHeight + 'px'); else rs.removeProperty('--dock');
   if (seen.top && $('.body')) $('.body').scrollTop = seen.top;
-  // やりとりは、下のボタンの所が見えるように一番下まで送る（上の会話はさかのぼって見られる）
-  const t = $('.body.talk'); if (t) t.scrollTop = t.scrollHeight;
+  // やりとりは、いまの番の所が見えるように下まで送る（上の会話はさかのぼって見られる）。長くて入りきらないときは、その始めから見せる（版32）
+  const t = $('.body.talk'), pn = $('.body.talk .panel');
+  if (t) t.scrollTop = pn && pn.offsetHeight > t.clientHeight - 14 ? pn.offsetTop - t.offsetTop : t.scrollHeight;
   // すごろくの地図は、開いたとき今いるマスが見える所まで送る
   if (V.name === 'road' && !V.scrolled) { V.scrolled = true; const m = $('.rd-spot.now'); if (m) m.scrollIntoView({ block: 'center' }); }
 }
 const bar = (title, right = '', left = '') => `<div class="bar">${left}<div class="t">${title}</div>${right}</div>`;
 const backBtn = (act = 'home', label = '＜') => `<button data-act="${act}">${label}</button>`;
+// 中身（main）と、いつも見えている下の段（dock：マイク・次へ など）。中身が長いときは、中身だけが下の段の上で動く。
+// 版27〜31 は「次へ」を中身の上に浮かせて止めていたので、マイクなどにかぶさって見えにくかった（12/22 ユーザー・版32）
+const page = (main, dock = '', cls = '') => `<div class="body ${cls}${dock ? ' wd' : ''}">${main}</div>${dock ? `<div class="dock">${dock}</div>` : ''}`;
 const progress = (i, n) => `<div class="prog"><i style="width:${Math.round(100 * i / Math.max(1, n))}%"></i></div>`;
 
 // ── だれが練習する？ ──
@@ -960,9 +996,10 @@ function runView() {
   const kind = it.type === 'new' ? '<div class="kind new">🆕 初めての言葉：見て・聞いて・まねしよう</div>'
     : it.type === 'review' ? '<div class="kind rev">🔁 おさらい：前に覚えた言葉。思い出して言おう</div>' : '';
   const top = bar(head, `<small>${V.i + 1} / ${V.q.length}</small>`, backBtn('quit', '✕')) + progress(V.i, V.q.length);
-  if (it.type === 'listen') return top + `<div class="body">${listenBody(it, p)}</div>`;
+  if (it.type === 'listen') return top + listenBody(it, p);
   if (it.type === 'talk') return top + talkBody(it, p);
-  return top + `<div class="body">${kind}${cardBody(it, cardFor(p, CARD[it.cid]), p, false)}</div>`;
+  const cb = cardBody(it, cardFor(p, CARD[it.cid]), p, false);
+  return top + page(kind + cb.main, cb.dock);
 }
 // 英語の最初の文字だけ見せるヒント（Thank you. → T____ y__.）
 const maskEn = (en) => en.replace(/[A-Za-z']+/g, (w) => w[0] + w.slice(1).replace(/[A-Za-z']/g, '_'));
@@ -978,35 +1015,33 @@ const ASK = {
 };
 const askBub = (st) => (st.ask && ASK[st.ask] ? `<div class="bub"><span class="f">🦉</span><span>${ASK[st.ask]}</span></div>` : '');
 
-// 考える → お手本 → 判定（やりとりの自分の番でも使う。compact はやりとりのとき）
+// 考える → お手本 → 判定（やりとりの自分の番でも使う。compact はやりとりのとき）。返す物：{main：中身, dock：下の段}
 function cardBody(st, c, p, compact) {
   const pic = `<div class="pic ${compact ? 'sm' : ''}">${c.pic}</div>`;
   if (st.stage === 'think') {
-    return `${compact ? '' : pic}
+    return { main: `${compact ? '' : pic}
       <div class="ja">「${esc(c.ja)}」は<br>英語で何て言う？</div>
       <div class="note">じっくり考えていいよ。時間は気にしないで。</div>
       ${st.hint ? `<div class="hintbox">${esc(maskEn(c.en))}</div>` : ''}
-      <div class="row">${st.hint ? '' : '<button class="btn sub" data-act="hint">💡 ヒント</button>'}<button class="btn sub" data-act="reveal">🔊 答えを聞く</button></div>
-      ${compact ? '' : '<div class="spacer"></div>'}
-      ${askBub(st)}${micBtn('思い出せたら、🎤を押して言ってね')}${nextBtn(st, null, compact)}`;
+      <div class="row">${st.hint ? '' : '<button class="btn sub" data-act="hint">💡 ヒント</button>'}<button class="btn sub" data-act="reveal">🔊 答えを聞く</button></div>`,
+      dock: askBub(st) + micBtn('思い出せたら、🎤を押して言ってね') + nextBtn(st, null, compact) };
   }
   const tools = `<div class="row"><button class="btn sub" data-act="play">🔊 聞く</button><button class="btn sub" data-act="slow">🐢 ゆっくり</button></div>`;
   if (st.stage === 'model') {
-    return `${pic}<div class="ja">${esc(c.ja)}</div>
+    return { main: `${pic}<div class="ja">${esc(c.ja)}</div>
       <div class="en">${esc(c.en)}</div>
       ${st.kana ? `<div class="kana">読み方：${esc(c.kana)}</div>${accLine(c)}` : '<button class="link" data-act="kana">読み方を見る</button>'}
       ${tools}
-      ${c.tip ? `<div class="tip">💡 ${esc(c.tip)}</div>` : ''}
-      ${compact ? '' : '<div class="spacer"></div>'}
-      ${askBub(st)}${micBtn('言えそうなら、🎤を押して言ってね')}${nextBtn(st, null, compact)}`;
+      ${c.tip ? `<div class="tip">💡 ${esc(c.tip)}</div>` : ''}`,
+      dock: askBub(st) + micBtn('言えそうなら、🎤を押して言ってね') + nextBtn(st, null, compact) };
   }
   // 判定
   const r = st.res, j = st.judge;
-  if (!r) return `<div class="spacer"></div><div class="note big">採点しているよ…</div><div class="spacer"></div>${nextBtn(st, null, compact)}`;
+  if (!r) return { main: '<div class="spacer"></div><div class="note big">採点しているよ…</div><div class="spacer"></div>', dock: nextBtn(st, null, compact) };
   const words = alignWords(c.en, r.words);
   const worst = (st.focus && st.focus.length ? st.focus : worstWords(r)).slice(0, 1);
   const score = p.kid ? '' : `<div class="score"><span class="${j.pass ? 'pass' : 'fail'}">発音 <b>${r.pron}</b></span><span>流れ <b>${r.flu}</b></span>${r.pros != null ? `<span class="${j.prosLow ? 'fail' : ''}">アクセント <b>${r.pros}</b></span>` : ''}<span>合格 <b>${j.L.pron}</b></span></div>`;
-  return `<div class="words">${words}</div>
+  return { main: `<div class="words">${words}</div>
     ${j.s5 ? starRow(j.s5) : ''}
     ${j.pass ? `<div class="praise">${esc(st.praise || '')}</div>`
       : `<div class="praise oshii">${st.tries >= 2 ? 'もう少し！' : 'おしい！'}</div>`}
@@ -1014,9 +1049,8 @@ function cardBody(st, c, p, compact) {
     <div class="bub"><span class="f">🦉</span><span>${st.comment ? esc(st.comment) : '…'}</span></div>
     ${st.more && st.more.length ? `<details class="more"><summary>${p.kid ? 'もっと教えて' : 'くわしく'}（あと${st.more.length}つ）</summary><ul>${st.more.map((m) => `<li>${esc(m)}</li>`).join('')}</ul></details>` : ''}
     <div class="row">${worst.map((w) => `<button class="btn sub" data-say="${esc(w)}" data-slow="1">🐢 ${esc(w)} だけ</button>`).join('')}
-      <button class="btn sub" data-act="mine">▶ 自分の声</button><button class="btn sub" data-act="play">🔊 お手本</button></div>
-    <div class="spacer"></div>
-    ${askBub(st)}${j.pass ? micBtn('もう一回言うときは、🎤を押してね') + '<button class="link" data-act="again">もう一回言ってみる</button>' : micBtn('🎤を押すと、もう一度聞くよ')}${nextBtn(st, j, compact)}`;
+      <button class="btn sub" data-act="mine">▶ 自分の声</button><button class="btn sub" data-act="play">🔊 お手本</button></div>`,
+    dock: askBub(st) + (j.pass ? micBtn('もう一回言うときは、🎤を押してね') + '<button class="link" data-act="again">もう一回言ってみる</button>' : micBtn('🎤を押すと、もう一度聞くよ')) + nextBtn(st, j, compact) };
 }
 // 「次へ」：合格したかどうかに関係なく、どの画面にも同じ大きさで出す（12/21 ユーザー・版22。前は採点のあとだけ、合格しないと小さい文字）
 // 合格していれば緑で「合格！」、まだなら「明日もう一度出るよ」と添える（やりとりの中では添えない）
@@ -1054,7 +1088,7 @@ function listenBody(it, p) {
   const c = cardFor(p, CARD[it.cid]);
   const hk = /en-HK/.test(it.voice);
   // 何の練習で、何をすればよいかを先に見せる（12/21 ユーザー「何て言ったかな？だけでは分からない」・版26）
-  return `<div class="kind lis">👂 聞き取り：英語を聞いて、意味を当てよう</div>
+  return page(`<div class="kind lis">👂 聞き取り：英語を聞いて、意味を当てよう</div>
     <button class="btn main play" data-act="lplay">🔊</button>
     <div class="note">${hk ? '香港の人の英語' : voiceName(it.voice) + 'の声'}・<button class="link inline" data-act="lslow">ゆっくり</button></div>
     <div class="ja">🔊で英語を聞いて、<br>合う意味を下の3つから選んでね</div>
@@ -1062,10 +1096,9 @@ function listenBody(it, p) {
       const o = cardFor(p, CARD[id]);
       const cls = it.done && id === it.cid ? 'right' : it.wrong.includes(id) ? 'wrong' : '';
       return `<button class="choice ${cls}" data-pick="${id}" ${it.done ? 'disabled' : ''}><span>${o.pic}</span>${esc(o.ja)}</button>`;
-    }).join('')}</div>
-    ${it.done ? `<div class="praise">${it.wrong.length ? '正解はこれ！' : 'せいかい！ ⭐'}</div><div class="en">${esc(c.en)}</div>
-      <div class="spacer"></div><button class="btn green" data-act="next">次へ ▶</button>`
-      : it.wrong.length ? '<div class="note">ざんねん。もう一度聞いてみよう。</div>' : ''}`;
+    }).join('')}</div>`, it.done ? `<div class="praise">${it.wrong.length ? '正解はこれ！' : 'せいかい！ ⭐'}</div><div class="en">${esc(c.en)}</div>
+      <button class="btn green" data-act="next">次へ ▶</button>`
+      : it.wrong.length ? '<div class="note">ざんねん。もう一度聞いてみよう。</div>' : '');
 }
 
 // ── やりとり ──
@@ -1077,15 +1110,16 @@ function talkBody(it, p) {
     : `<div class="me" data-say="${esc(l.card.en)}">${esc(l.card.en)}<i>${esc(l.card.ja)}</i></div>`).join('')
     + (cur && cur.role === 'm' ? `<div class="me todo">あなたの番：「${esc(cur.card.ja)}」</div>` : '');
   const tools = `<div class="tools"><button data-act="tagain">🔁 もう一度</button><button data-act="tslow">🐢 ゆっくり</button><button data-act="tja">🇯🇵 日本語だと？</button></div>`;
-  let panel;
+  let panel, dock;
   if (!cur) {
-    panel = `<div class="praise">最後まで話せたね！</div><button class="btn green" data-act="next">次へ ▶</button>`;
+    panel = '<div class="praise">最後まで話せたね！</div>'; dock = '<button class="btn green" data-act="next">次へ ▶</button>';
   } else if (cur.role === 't') {
-    panel = `${tools}<button class="btn" data-act="tnext">聞けたら次へ ▶</button>`;
+    panel = tools; dock = '<button class="btn" data-act="tnext">聞けたら次へ ▶</button>';
   } else {
-    panel = `${it.sub.stage === 'result' ? '' : tools}${cardBody(it.sub, cur.card, p, true)}`;
+    const cb = cardBody(it.sub, cur.card, p, true);
+    panel = (it.sub.stage === 'result' ? '' : tools) + cb.main; dock = cb.dock;
   }
-  return `<div class="body talk"><div class="talkt">${esc(step.title.replace('やりとり：', ''))}</div><div class="chat">${chat}</div><div class="spacer"></div><div class="panel">${panel}</div></div>`;
+  return page(`<div class="talkt">${esc(step.title.replace('やりとり：', ''))}</div><div class="chat">${chat}</div><div class="spacer"></div><div class="panel">${panel}</div>`, dock, 'talk');
 }
 function lastThem(it, p) {
   const ls = talkLines(p, COURSE.find((s) => s.id === it.sid));
@@ -1193,10 +1227,10 @@ function tourPick(it, i) {
   if (x === l.ja) {
     it.got = true; it.sorry = null;
     if (!it.wrong.length) { addStars(p, 1); V.stats.stars++; save(); }
-    render();
+    render(); sfx('ok');
   } else {
     if (!it.wrong.includes(x)) it.wrong.push(x);
-    render(); say(tourEn(it), { voice: TOUR.scenes[it.sid].voice });
+    A.stopPlay(); render(); sfx('ng', () => say(tourEn(it), { voice: TOUR.scenes[it.sid].voice }));
   }
 }
 // 「Sorry?」と聞き返した声が Sorry? に聞こえたら、相手が別の言い方で、ゆっくり言い直す（星や記録は付けない）
@@ -1245,7 +1279,7 @@ function addrView() {
 function tourBody(it, p) {
   const s = TOUR.scenes[it.sid], l = tourCur(it), st = it.sub, th = it.mode === 'through';
   const bub = (m) => `<div class="${m.w}" data-say="${esc(m.en)}" ${m.voice ? `data-voice="${m.voice}"` : ''}>${m.w === 'them' ? `<span class="face">${m.tr ? '🧳' : s.face}</span>` : ''}${esc(m.en)}<i>${esc(m.ja)}</i></div>`;
-  let chat = it.chat.map(bub).join(''), panel;
+  let chat = it.chat.map(bub).join(''), panel, dock;
   if (it.phase === 'listen' || it.phase === 'reply') {
     if (it.asked) chat += '<div class="me">Sorry?<i>もう一回言って？</i></div>';
     chat += it.got || (it.phase === 'reply' && !th) ? bub({ w: 'them', en: tourEn(it), ja: l.ja, voice: s.voice })
@@ -1254,24 +1288,28 @@ function tourBody(it, p) {
   const tools = '<div class="tools"><button data-act="tagain">🔁 もう一度</button><button data-act="tslow">🐢 ゆっくり</button></div>';
   const addr = l.addr ? addrBtn : '';
   if (it.phase === 'listen' && th) {
-    panel = '<div class="kind lis">👂 聞く番</div><div class="note">相手が話しているよ…</div><button class="btn sub" data-act="treply">返事をする ▶</button>';
+    panel = '<div class="kind lis">👂 聞く番</div><div class="note">相手が話しているよ…</div>'; dock = '<button class="btn sub" data-act="treply">返事をする ▶</button>';
   } else if (it.phase === 'listen') {
     panel = `<div class="kind lis">👂 聞く番：何と言われたかな？</div>${tools}
-      <div class="choices">${it.opts.map((x, i) => `<button class="choice ${it.got && x === l.ja ? 'right' : it.wrong.includes(x) ? 'wrong' : ''}" data-pick="${i}" ${it.got ? 'disabled' : ''}>${esc(x)}</button>`).join('')}</div>
-      ${it.got ? `<div class="praise">${it.wrong.length ? '正解はこれ！' : 'せいかい！ ⭐'}</div><button class="btn green" data-act="treply">返事をする ▶</button>`
+      <div class="choices">${it.opts.map((x, i) => `<button class="choice ${it.got && x === l.ja ? 'right' : it.wrong.includes(x) ? 'wrong' : ''}" data-pick="${i}" ${it.got ? 'disabled' : ''}>${esc(x)}</button>`).join('')}</div>`;
+    dock = `${it.got ? `<div class="praise">${it.wrong.length ? '正解はこれ！' : 'せいかい！ ⭐'}</div><button class="btn green" data-act="treply">返事をする ▶</button>`
         : `${it.wrong.length ? '<div class="note">ざんねん。もう一度聞いてみよう。</div>' : ''}${it.sorry ? (it.sorry.wait ? '<div class="note big">聞き取っているよ…</div>' : askBub(it.sorry) + micBtn('🎤を押して「Sorry?」と言ってね'))
           : '<button class="btn sub" data-act="tsorry">🎤 「Sorry?」と聞き返す<small>相手が、別の言い方でゆっくり言い直すよ</small></button>'}`}`;
   } else if (it.phase === 'reply' && th) {
     const c = tourMe(p, l);
-    panel = '<div class="kind rep">💬 返事の番</div>' + (st.stage === 'result' ? '<div class="note big">聞き取っているよ…</div>'
+    const wait = st.stage === 'result';
+    dock = wait ? '' : askBub(st) + micBtn('🎤を押して返事をしてね') + nextBtn(st, null, true);
+    panel = '<div class="kind rep">💬 返事の番</div>' + (wait ? '<div class="note big">聞き取っているよ…</div>'
       : `${tools}${addr}${st.hint ? `<div class="ja">「${esc(c.ja)}」</div>${st.hint > 1 ? `<div class="hintbox">${esc(maskEn(c.en))}</div>` : '<button class="link" data-act="hint2">💡 ヒント（英語の最初の文字）</button>'}`
-        : '<button class="link" data-act="hint">何と言えばいい？</button>'}${askBub(st)}${micBtn('🎤を押して返事をしてね')}${nextBtn(st, null, true)}`);
+        : '<button class="link" data-act="hint">何と言えばいい？</button>'}`);
   } else if (it.phase === 'reply') {
-    panel = `<div class="kind rep">💬 返事の番</div>${st.stage === 'result' ? '' : addr}${cardBody(st, tourMe(p, l), p, true)}`;
+    const cb = cardBody(st, tourMe(p, l), p, true);
+    panel = `<div class="kind rep">💬 返事の番</div>${st.stage === 'result' ? '' : addr}${cb.main}`; dock = cb.dock;
   } else if (it.phase === 'swap') {
-    panel = `<div class="kind swp">🔄 あなたが${esc(s.who)}：話しかけよう</div>${cardBody(st, target().c, p, true)}`;
-  } else panel = '<div class="note">相手が話しているよ…</div><button class="btn sub" data-act="next">次へ ▶</button>';
-  return `<div class="body talk"><div class="talkt">${s.icon} ${esc(s.title)}</div><div class="chat">${chat}</div><div class="spacer"></div><div class="panel">${panel}</div></div>${V.addr ? addrView() : ''}`;
+    const cb = cardBody(st, target().c, p, true);
+    panel = `<div class="kind swp">🔄 あなたが${esc(s.who)}：話しかけよう</div>${cb.main}`; dock = cb.dock;
+  } else { panel = '<div class="note">相手が話しているよ…</div>'; dock = '<button class="btn sub" data-act="next">次へ ▶</button>'; }
+  return page(`<div class="talkt">${s.icon} ${esc(s.title)}</div><div class="chat">${chat}</div><div class="spacer"></div><div class="panel">${panel}</div>`, dock, 'talk') + (V.addr ? addrView() : '');
 }
 function tourEndView() {
   const st = V.stats, ok = st.log.filter((x) => x.how === 'ok').length, s = TOUR.scenes[V.sid], ch = V.ch && TOUR.chapters.find((c) => c.id === V.ch);
@@ -1599,10 +1637,10 @@ function pickChoice(id) {
   if (id === it.cid) {
     it.done = true;
     if (!it.wrong.length) { addStars(p, 1); V.stats.stars++; save(); }
-    render();
+    render(); sfx('ok');
   } else {
     if (!it.wrong.includes(id)) it.wrong.push(id);
-    render(); say(cardFor(p, CARD[it.cid]).en, { voice: it.voice });
+    A.stopPlay(); render(); sfx('ng', () => say(cardFor(p, CARD[it.cid]).en, { voice: it.voice }));
   }
 }
 // 旅行中モードの声を、前もって全部作ってしまう
@@ -1725,7 +1763,7 @@ async function scoreIt(rec) {
     st.comment = cm.comment; st.more = cm.more || [];
     st.focus = cm.words.filter((w) => tokens(c.en).some((x) => norm(x) === norm(w)));
   }
-  render();
+  render(); sfx(j.pass ? 'ok' : 'ng');
   // 言えなかったとき：説明を読めるよう、自動では鳴らさない。🔊（お手本のあとで合図）か 🎤 を押してもらう
 }
 
