@@ -7,7 +7,7 @@
 
 const DEMO = /[?&]demo\b/.test(location.search);   // 確認用：キーなしで流れだけ動かす（点数はでたらめ）
 const STORE = DEMO ? 'eikaiwa.demo' : 'eikaiwa.v2';   // 試しモードのでたらめな点が、本物の記録に混ざらないように分ける（版29）
-const VERSION = '39（12/22）';   // 直したら index.html の ?v=（3つ）と sw.js の CACHE と一緒に上げる
+const VERSION = '40（12/22）';   // 直したら index.html の ?v=（3つ）と sw.js の CACHE と一緒に上げる
 
 // ───────── 小さな道具 ─────────
 const $ = (q) => document.querySelector(q);
@@ -1025,6 +1025,8 @@ function runView() {
 // 英語の最初の文字だけ見せるヒント（Thank you. → T____ y__.）
 const maskEn = (en) => en.replace(/[A-Za-z']+/g, (w) => w[0] + w.slice(1).replace(/[A-Za-z']/g, '_'));
 const micBtn = (label) => `<button class="mic" data-mic data-label="${esc(label)}">🎤</button><div class="note">${label}</div>`;
+// 合格したあとの 🎤：下の字は「もう一回言ってみる」の1行だけ（12/22 ユーザー・版40。2行あると、その分「自分の声」が下の段に隠れた）。聞いている間は、同じ行に合図を出す
+const micAgain = '<button class="mic" data-mic data-label="もう一回言ってみる">🎤</button><button class="link" data-act="again">もう一回言ってみる</button>';
 // 聞き取れなかったときなどの、ふくろうの促し
 const ASK = {
   sorry: '聞き取れなかったよ。🎤を押して、合図（ピッ）のあとで、もう一度言ってね。',
@@ -1062,18 +1064,17 @@ function cardBody(st, c, p, compact) {
   const words = alignWords(c.en, r.words);
   const worst = (st.focus && st.focus.length ? st.focus : worstWords(r)).slice(0, 1);
   const score = p.kid ? '' : `<div class="score"><span class="${j.pass ? 'pass' : 'fail'}">発音 <b>${r.pron}</b></span><span>流れ <b>${r.flu}</b></span>${r.pros != null ? `<span class="${j.prosLow ? 'fail' : ''}">アクセント <b>${r.pros}</b></span>` : ''}<span>合格 <b>${j.L.pron}</b></span></div>`;
-  // お手本は、英文のすぐ下に置く（12/22 ユーザー「採点の画面にお手本を聞くボタンが無い」・版39。前は説明の下にあり、長いと下の段に隠れた）
+  // お手本と自分の声は、英文のすぐ下に並べる（12/22 ユーザー「採点の画面にお手本を聞くボタンが無い」・版39。前は説明の下にあり、長いと下の段に隠れた。自分の声も同じ。版40）
   return { main: `<div class="words">${words}</div>
-    <span class="split"><button class="btn sub" data-act="play">🔊 お手本を聞く</button><button class="btn sub car" data-act="popSpeed" aria-label="お手本の速さを選ぶ">▾</button></span>
+    <div class="row"><span class="split"><button class="btn sub" data-act="play">🔊 お手本</button><button class="btn sub car" data-act="popSpeed" aria-label="お手本の速さを選ぶ">▾</button></span><button class="btn sub" data-act="mine">▶ 自分の声</button></div>
     ${j.s5 ? starRow(j.s5) : ''}
     ${j.pass ? `<div class="praise">${esc(st.praise || '')}</div>`
       : `<div class="praise oshii">${st.tries >= 2 ? 'もう少し！' : 'おしい！'}</div>`}
     ${score}
     <div class="bub"><span class="f">🦉</span><span>${st.comment ? esc(st.comment) : '…'}</span></div>
     ${st.more && st.more.length ? `<details class="more"><summary>${p.kid ? 'もっと教えて' : 'くわしく'}（あと${st.more.length}つ）</summary><ul>${st.more.map((m) => `<li>${esc(m)}</li>`).join('')}</ul></details>` : ''}
-    <div class="row">${worst.map((w) => `<button class="btn sub" data-say="${esc(w)}" data-slow="1">🐢 ${esc(w)} だけ</button>`).join('')}
-      <button class="btn sub" data-act="mine">▶ 自分の声</button></div>`,
-    dock: askBub(st) + (j.pass ? micBtn('もう一回言うときは、🎤を押してね') + '<button class="link" data-act="again">もう一回言ってみる</button>' : micBtn('🎤を押すと、もう一度聞くよ')) + nextBtn(st, j, compact) };
+    ${worst.length ? `<div class="row">${worst.map((w) => `<button class="btn sub" data-say="${esc(w)}" data-slow="1">🐢 ${esc(w)} だけ</button>`).join('')}</div>` : ''}`,
+    dock: askBub(st) + (j.pass ? micAgain : micBtn('🎤を押すと、もう一度聞くよ')) + nextBtn(st, j, compact) };
 }
 // 「次へ」：合格したかどうかに関係なく、どの画面にも同じ大きさで出す（12/21 ユーザー・版22。前は採点のあとだけ、合格しないと小さい文字）
 // 合格していれば緑で「合格！」、まだなら「明日もう一度出るよ」と添える（やりとりの中では添えない）
@@ -1775,6 +1776,7 @@ function paintMic() {
   b.classList.toggle('on', ph === 'go' || ph === 'hear');
   b.classList.toggle('go', ph === 'go');
   b.textContent = ph === 'prep' ? '⏳' : ph === 'hear' ? '👂' : '🎤';
+  if (note) note.disabled = !!ph;   // 合図を出している間は「もう一回言ってみる」を押せなくする
   if (note) note.textContent = ph === 'prep' ? '準備中…' : ph === 'go' ? '🔴 どうぞ、言ってね' : ph === 'hear' ? '聞いているよ…（言い終わったら押してもいいよ）' : b.dataset.label;
 }
 // マイクのボタン：押すと合図を出して聞く。聞いている途中に押すと「言い終わった」

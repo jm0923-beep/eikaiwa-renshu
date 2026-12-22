@@ -108,6 +108,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .mic.go { animation: micgo 1s ease-in-out infinite; }   /* 🔴 どうぞ：話してよい合図 */
 @keyframes micgo { 50% { box-shadow: 0 0 0 14px #fee2e2; } }
 .mic + .note { font-weight: bold; }
+.mic + .link { min-height: 24px; }   /* 合図の字に変わっても、下の段の高さを変えない */
+.mic + .link:disabled { color: #64748b; text-decoration: none; font-weight: bold; }
 .words { font-size: 34px; font-weight: bold; text-align: center; line-height: 1.5; margin-top: 10px; }
 .words .w { display: inline-block; margin: 0 3px; }
 .ok { color: #16a34a; }
