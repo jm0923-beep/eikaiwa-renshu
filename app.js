@@ -7,7 +7,7 @@
 
 const DEMO = /[?&]demo\b/.test(location.search);   // 確認用：キーなしで流れだけ動かす（点数はでたらめ）
 const STORE = DEMO ? 'eikaiwa.demo' : 'eikaiwa.v2';   // 試しモードのでたらめな点が、本物の記録に混ざらないように分ける（版29）
-const VERSION = '30（12/22）';   // 直したら index.html の ?v=（3つ）と sw.js の CACHE と一緒に上げる
+const VERSION = '31（12/22）';   // 直したら index.html の ?v=（3つ）と sw.js の CACHE と一緒に上げる
 
 // ───────── 小さな道具 ─────────
 const $ = (q) => document.querySelector(q);
@@ -44,6 +44,7 @@ const numWord = (n) => NUMW[n] || (n > 20 && n < 100 ? TENS[Math.floor(n / 10)] 
 // ───────── 保存 ─────────
 // S = { settings: {azureKey, azureRegion, voice, depart, cur}, people: [人] }
 // 人 = { id, name, icon, en, age, kid, level, stars, road, cards: {カードid: {lv, due, n}}, talks: {ステップid: {lv, due}}, days: {日付: {stars, n}} }
+//   settings.trip = {days, bags, hotel, addr}（旅の予定・版31）、人の tour = {done, v}（香港の旅で終わった場面と、前に出した言い方）
 //   stars は半分（0.5）も入る（版28）。road は、すごろくで「着いた！」をもう見せたマスの番号（子どもだけ。まだなら無い）
 const S = loadStore();
 function loadStore() {
@@ -51,6 +52,7 @@ function loadStore() {
   try { s = JSON.parse(localStorage.getItem(STORE)); } catch (e) { /* 壊れていたら作り直す */ }
   s = s || {};
   s.settings = Object.assign({ azureKey: '', azureRegion: 'japaneast', voice: 'en-US-JennyNeural', depart: '', cur: '' }, s.settings || {});
+  s.settings.trip = Object.assign({ days: 4, bags: 2, hotel: '', addr: '' }, s.settings.trip || {});
   s.people = s.people || [];
   if (!DEMO) {
   // 版10までの練習と記録は使わない（12/20 ユーザーが「まっさらで始める」と決めた）。Azure のキーと声だけ引き継ぐ
@@ -95,9 +97,20 @@ const COURSE = window.COURSE || [];
 const CARD = {};
 for (const st of COURSE) for (const c of st.cards || []) CARD[c.id] = Object.assign({ step: st.id }, c);
 const isTalk = (st) => !!st.lines;
+// 旅の予定（日数・荷物の数）を入れたカード（版31）
+const NUMK = ['', 'ワン', 'トゥー', 'スリー', 'フォー', 'ファイヴ', 'スィックス', 'セヴン', 'エイト', 'ナイン', 'テン', 'イレヴン', 'トゥエルヴ', 'サーティーン', 'フォーティーン'];
+const clampInt = (v, a, b, def) => { const n = parseInt(v, 10); return n ? Math.max(a, Math.min(b, n)) : def; };
+function tripCard(c) {
+  const t = S.settings.trip, d = clampInt(t.days, 2, 14, 4), b = clampInt(t.bags, 1, 9, 2);
+  const bw = `${NUMW[b]} bag${b > 1 ? 's' : ''}`, m = { d, dw: NUMW[d], D: capName(NUMW[d]), dk: NUMK[d], b, bw, B: bw[0].toUpperCase() + bw.slice(1),
+    bk: `${NUMK[b]} バッグ${b > 1 ? 'ズ' : ''}`, ba: `${NUMK[b]} [バッ]グ${b > 1 ? 'ズ' : ''}` };
+  const f = (x) => (x ? x.replace(/\{(\w+)\}/g, (all, k) => (k in m ? m[k] : all)) : x);
+  return Object.assign({}, c, { en: f(c.en), ja: f(c.ja), kana: f(c.kana), acc: f(c.acc), tip: f(c.tip) });
+}
 // その人に合わせたカード（名前・年齢を入れる）。入れられないカードは null
 function cardFor(p, c) {
-  if (!c) return null;
+  if (!c || (c.who && c.who !== (p.kid ? 'kid' : 'ad'))) return null;
+  if (/\{(d|dw|D|b|bw|B)\}/.test(c.en + c.ja)) c = tripCard(c);
   let { en, ja, kana } = c;
   if (en.includes('{name}')) { if (!p.en) return null; en = en.replace('{name}', capName(p.en)); kana = kana.replace('{name}', capName(p.en)); }
   if (en.includes('{age}')) { const a = parseInt(p.age, 10); if (!a) return null; en = en.replace('{age}', numWord(a)); ja = ja.replace('{age}', a); kana = kana.replace('{age}', numWord(a)); }
@@ -679,7 +692,8 @@ const FUNC = new Set(('a an the to of in on at for from with by and or but so i 
   'is am are was were be been do does did have has had can could will would shall should may might must this that these those please').split(' '));
 const WH = new Set(['what', 'where', 'when', 'who', 'why', 'how', 'which', 'whose']);
 // 文の最後を上げるか：「?」で終わり、疑問詞で始まらない（Where's・What's も疑問詞として見る）
-const riseEnd = (en) => /\?\s*$/.test(en) && !WH.has(norm(tokens(en)[0] || '').replace(/'.*$/, ''));
+// 文が2つあるとき（Hi! Where to?）は、最後の文の始めで見る（版31）
+const riseEnd = (en) => /\?\s*$/.test(en) && !WH.has(norm(tokens(en.trim().split(/[.!?]\s+/).pop())[0] || '').replace(/'.*$/, ''));
 // カードの acc（'ノウ、[サン]クス'）を分ける：s＝強く言う所、b・a＝その前・あと、pause＝区切る所の前、lo＝軽く言う前の所、
 // u＝強く言う所の最初の音（「サ」）、v＝その母音（「ア」。「ア」など母音だけの音なら空）
 const KV = [['アカサタナハマヤラワガザダバパァャヮ', 'ア'], ['イキシチニヒミリギジヂビピィ', 'イ'], ['ウクスツヌフムユルグズヅブプゥュヴ', 'ウ'],
@@ -824,9 +838,9 @@ function go(v) {
 function render() {
   const p = me();
   if (!p && !['who', 'settings', 'person'].includes(V.name)) V = { name: 'who' };
-  const html = { who: whoView, home: homeView, run: runView, end: endView, trip: tripView, settings: settingsView, person: personView, road: roadView }[V.name]();
+  const html = { who: whoView, home: homeView, run: runView, end: endView, trip: tripView, settings: settingsView, person: personView, road: roadView, tour: tourView, scene: sceneView, tourEnd: tourEndView }[V.name]();
   const it = V.name === 'run' ? curItem() : null, old = $('.body');
-  const key = [V.name, V.scene || '', V.i || 0, it ? it.stage + (it.res ? 1 : 0) : ''].join('|');
+  const key = [V.name, V.scene || '', V.i || 0, it ? it.stage + (it.res ? 1 : 0) + (it.type === 'tour' ? it.pos + it.phase : '') : ''].join('|');
   if (seen.v !== V || seen.key !== key) seen = { v: V, key, top: 0 }; else if (old) seen.top = old.scrollTop;
   $('#app').innerHTML = (DEMO ? '<div class="demo">試しモード（キーなし・点数と説明はでたらめです）</div>' : '') + html;
   bind(); paintMic();
@@ -872,6 +886,7 @@ function homeView() {
     ${doneToday ? `<div class="done">✅ 今日の練習はできたよ！（⭐ ${starNum(p.days[t].stars)}）</div>` : ''}
     ${p.kid ? (V.arr && V.arr.length ? arrBox(p, V.arr) : '') + roadCard(p) : ''}
     <button class="btn main" data-act="today">▶ ${doneToday ? 'もっと練習する' : '今日の練習'}<small>${sub}</small></button>
+    <button class="tripin" data-act="tour">✈ 香港の旅<small>到着から帰りの飛行機まで、順番に話す練習</small></button>
     <div class="lbl">🗺 香港への道</div>
     <div class="map">${COURSE.map((st, i) => {
       const open = stepOpen(p, i), done = stepDone(p, st);
@@ -894,6 +909,12 @@ function freshState(o) { return Object.assign({ stage: 'think', hint: 0, kana: f
 function target() {
   const it = curItem(); if (!it) return null;
   const p = me();
+  if (it.type === 'tour') {
+    const l = tourCur(it);
+    if (it.phase === 'listen') return it.sorry ? { st: it.sorry, c: CARD.sorryq, soft: true } : null;   // 「Sorry?」と聞き返す所
+    if (it.phase === 'reply') return { st: it.sub, c: tourMe(p, l) };
+    return it.phase === 'swap' ? { st: it.sub, c: { pic: '', en: l.en[0], ja: l.ja, kana: l.kana, acc: l.acc } } : null;
+  }
   if (it.type === 'talk') {
     const ls = talkLines(p, COURSE.find((s) => s.id === it.sid));
     const l = ls[it.pos];
@@ -915,7 +936,7 @@ function arrive() {
   } else if (it.type === 'talk') {
     if (it.pos == null) { it.pos = 0; it.showJa = {}; it.sub = freshState(); }
     render(); talkArrive();
-  }
+  } else if (it.type === 'tour') tourArrive();
   prefetchNext();
 }
 // 次の練習で最初に鳴る声を、先に作っておく
@@ -930,6 +951,10 @@ function prefetchNext() {
 }
 function runView() {
   const it = curItem(), p = me();
+  if (it.type === 'tour') {
+    const n = it.vs.length;
+    return bar({ talk: '💬 話してみる', swap: '🔄 役を交代', through: '▶ 通しで話す' }[it.mode], `<small>${it.pos + 1} / ${n}</small>`, backBtn('quit', '✕')) + progress(V.i * n + it.pos, V.q.length * n) + tourBody(it, p);
+  }
   const head = { review: '🔁 おさらい', new: '🆕 初めての言葉', listen: '聞いて選ぶ', talk: '💬 やりとり' }[it.type];
   // おさらいか初めてかを、色の帯で分かるようにする（12/21 ユーザー「違いが分かりにくい」・版22）
   const kind = it.type === 'new' ? '<div class="kind new">🆕 初めての言葉：見て・聞いて・まねしよう</div>'
@@ -1075,6 +1100,192 @@ function talkArrive() {
   // 自分の番：🎤 を押すのを待つ（版20。自動では聞かない）
 }
 
+// ───────── 香港の旅（12/22 ユーザーが決めた・版31） ─────────
+// 到着から帰りの飛行機まで、場面の順に話す練習。中身は course.js の TOUR。見本：見本/香港の旅の見本.html
+//   話してみる（talk）：聞く番（英語の文字を隠し、意味を3つから選ぶ）→ 返事の番（今のやりとりと同じ）
+//   役を交代（swap）：相手の言葉を自分が言う。返事はソフトが言う（子どもは短い言葉（sw）だけ。長い言葉はソフトが言う）
+//   通しで話す（through）：章の場面を続けて。途中で採点を出さず、最後にまとめて見せる
+// 練習の1つ = { type:'tour', sid, mode, pos, vs（どちらの言い方を出すか）, phase:'listen'|'reply'|'swap'|'auto', opts, wrong, got, sorry, asked, chat, sub }
+const TOUR = window.TOUR || { chapters: [], scenes: {} };
+const tourRec = (p) => p.tour || (p.tour = { done: {}, v: {} });   // done：終わった練習（'imm.talk' など）、v：前に出した言い方
+const tourMe = (p, l) => cardFor(p, CARD[typeof l.me === 'string' ? l.me : l.me[p.kid ? 'kid' : 'ad']]);
+// その人に出す会話（名前が入っていないなどで返事が作れない行は飛ばす）
+function tourLines(p, sid) {
+  const who = p.kid ? 'kid' : 'ad';
+  return TOUR.scenes[sid].lines.map((l, i) => Object.assign({ key: sid + '.' + i }, l)).filter((l) => (!l.only || l.only === who) && tourMe(p, l));
+}
+// どちらの言い方を出すか：ランダム。ただし、同じ言い方は3回続けない
+function tourPickVar(p, l) {
+  const v = tourRec(p).v, h = v[l.key] || [-1, 0];
+  let c = l.en.map((_, i) => i);
+  if (h[1] >= 2 && c.length > 1) c = c.filter((i) => i !== h[0]);
+  const n = pick(c);
+  v[l.key] = [n, n === h[0] ? h[1] + 1 : 1];
+  return n;
+}
+function startTour(sids, mode, ch) {
+  const p = me();
+  const q = sids.map((sid) => ({ type: 'tour', sid, mode, pos: 0, vs: tourLines(p, sid).map((l) => (mode === 'swap' ? 0 : tourPickVar(p, l))), chat: [] })).filter((it) => it.vs.length);
+  save();
+  if (!q.length) return;
+  go({ name: 'run', q, i: 0, ch: ch || null, title: '香港の旅', stats: { stars: 0, newOk: 0, revOk: 0, again: [], did: 0, log: [] } });
+  arrive();
+}
+const tourCur = (it) => tourLines(me(), it.sid)[it.pos];
+const tourEn = (it) => tourCur(it).en[it.vs[it.pos]];
+// まだその場面のその行・その段階にいるか（声を鳴らし終わったあとに進めてよいか）
+function tourStill(it, pos, phase) { return V.name === 'run' && curItem() === it && it.pos === pos && it.phase === phase; }
+function tourArrive() {
+  const it = curItem(), p = me(), ls = tourLines(p, it.sid), l = ls[it.pos], sc = TOUR.scenes[it.sid], pos = it.pos;
+  Object.assign(it, { opts: shuffle([l.ja].concat(l.no)), wrong: [], got: false, sorry: null, asked: false, sub: freshState() });
+  if (it.mode === 'swap') {
+    if (p.kid && !l.sw) {
+      it.phase = 'auto'; it.chat.push({ w: 'them', en: l.en[0], ja: l.ja, voice: sc.voice }); render();
+      say(l.en[0], { voice: sc.voice }).then(() => { if (tourStill(it, pos, 'auto')) tourAnswer(it); });
+    } else { it.phase = 'swap'; it.sub.stage = 'model'; render(); }
+    prefetch(tourMe(p, l).en);
+    return;
+  }
+  it.phase = 'listen'; render();
+  say(l.en[it.vs[pos]], { voice: sc.voice }).then(() => { if (it.mode === 'through' && tourStill(it, pos, 'listen')) { it.phase = 'reply'; render(); } });
+  if (ls[pos + 1]) prefetch(ls[pos + 1].en[it.vs[pos + 1]], sc.voice);
+}
+// 役を交代：自分の言葉に、ソフトが返事をする。鳴り終わったら次の行へ
+function tourAnswer(it) {
+  const c = tourMe(me(), tourCur(it)), pos = it.pos, n = it.chat.length + 1;
+  it.phase = 'auto'; it.chat.push({ w: 'them', en: c.en, ja: c.ja, tr: 1 }); render();
+  say(c.en).then(() => { if (tourStill(it, pos, 'auto') && it.chat.length === n) tourStep(it); });
+}
+// 「次へ」（通しで話すときは、採点が終わったときも）
+function tourNext(it) {
+  const p = me(), l = tourCur(it), sc = TOUR.scenes[it.sid];
+  if (it.phase === 'auto') { if (it.chat[it.chat.length - 1].tr) tourStep(it); else tourAnswer(it); return; }
+  tourSettle(it);
+  if (it.phase === 'swap') { it.chat.push({ w: 'me', en: l.en[0], ja: l.ja }); tourAnswer(it); return; }
+  const c = tourMe(p, l);
+  if (it.mode === 'through') it.chat.push({ w: 'them', en: tourEn(it), ja: l.ja, voice: sc.voice });
+  it.chat.push({ w: 'me', en: c.en, ja: c.ja });
+  tourStep(it);
+}
+// いまの行の結果をしまう。返事が言えなかった言葉は、次の日の「今日の練習」でもう一度出す（言わずに次へ進んだときは、記録を変えない）
+function tourSettle(it) {
+  const st = it.sub; if (!st || st.settled || (it.phase !== 'reply' && it.phase !== 'swap')) return;
+  st.settled = true;
+  const p = me(), l = tourCur(it), c = it.phase === 'swap' ? { en: l.en[0], ja: l.ja } : tourMe(p, l);
+  const how = st.passed ? 'ok' : st.tries ? 'ng' : 'skip';
+  V.stats.log.push({ en: c.en, ja: c.ja, how, card: !!c.id });
+  if (how === 'ng' && c.id) { const rec = p.cards[c.id] || { lv: 0, due: today(), n: 0 }; rec.n = (rec.n || 0) + st.tries; p.cards[c.id] = srsFail(rec); save(); }
+}
+function tourStep(it) {
+  const p = me();
+  if (it.pos + 1 < it.vs.length) { it.pos++; tourArrive(); return; }
+  tourRec(p).done[it.sid + (it.mode === 'swap' ? '.swap' : '.talk')] = 1;
+  V.stats.did++; markDay(p);
+  if (V.i + 1 < V.q.length) { save(); V.i++; arrive(); return; }
+  if (V.ch) tourRec(p).done[V.ch] = 1;
+  save();
+  go({ name: 'tourEnd', stats: V.stats, sid: it.sid, mode: it.mode, ch: V.ch });
+}
+function tourPick(it, i) {
+  if (it.got || it.phase !== 'listen') return;
+  stopListen();
+  const p = me(), l = tourCur(it), x = it.opts[i];
+  if (x === l.ja) {
+    it.got = true; it.sorry = null;
+    if (!it.wrong.length) { addStars(p, 1); V.stats.stars++; save(); }
+    render();
+  } else {
+    if (!it.wrong.includes(x)) it.wrong.push(x);
+    render(); say(tourEn(it), { voice: TOUR.scenes[it.sid].voice });
+  }
+}
+// 「Sorry?」と聞き返した声が Sorry? に聞こえたら、相手が別の言い方で、ゆっくり言い直す（星や記録は付けない）
+async function tourSorry(rec, st, c) {
+  const it = curItem();
+  const here = () => target() && target().st === st;
+  st.wait = true; render();
+  let r;
+  try { r = await assess(rec.pcm, c.en); } catch (e) { toast(e.message, 6000); st.wait = false; if (here()) render(); return; }
+  st.wait = false;
+  if (!here()) return;
+  if (r.empty || r.pron < 40) { st.miss = (st.miss || 0) + 1; st.ask = st.miss > 2 ? 'stop' : 'sorry'; render(); return; }
+  it.sorry = null; it.asked = true; it.vs[it.pos] = (it.vs[it.pos] + 1) % tourCur(it).en.length;
+  render(); say(tourEn(it), { voice: TOUR.scenes[it.sid].voice, slow: true });
+}
+
+// ── 香港の旅の画面 ──
+function tourView() {
+  const p = me(), d = tourRec(p).done;
+  return bar('✈ 香港の旅', '', backBtn()) + `<div class="body">
+    <div class="note">どの場面からでも始められるよ。</div>
+    ${TOUR.chapters.map((c) => `<div class="chap">${esc(c.title)}</div>${c.scenes ? `<div class="map">${c.scenes.map((sid) => {
+      const s = TOUR.scenes[sid];
+      return `<button class="st" data-tour="${sid}"><span class="e">${s.icon}</span><span class="n">${esc(s.title)}</span><span class="marks">💬${d[sid + '.talk'] ? '✅' : '―'}　🔄${d[sid + '.swap'] ? '✅' : '―'}</span></button>`;
+    }).join('')}</div><button class="through" data-through="${c.id}">▶ ${esc(c.title.split('　')[0])}を通しで話す${d[c.id] ? ' ✅' : ''}</button>`
+      : `<div class="soon">これから増えます：${esc(c.soon)}</div>`}`).join('')}
+    <div class="spacer"></div>
+    <div class="small center">💬 話してみる　🔄 役を交代　✅ 最後までできた</div></div>`;
+}
+const addrBtn = '<button class="btn yellow" data-act="addr">📍 運転手さんに見せる画面</button>';
+function sceneView() {
+  const s = TOUR.scenes[V.sid];
+  return bar(`${s.icon} ${esc(s.title)}`, '', backBtn('tour')) + `<div class="body">
+    <div class="pic">${s.icon}</div><div class="tip">💡 ${esc(s.set)}</div>${s.addr ? addrBtn : ''}
+    <div class="spacer"></div>
+    <button class="btn main" data-act="tourTalk">💬 話してみる<small>${esc(s.who)}の英語を聞いて、返事をする</small></button>
+    <button class="btn sub" data-act="tourSwap">🔄 役を交代<small>自分が${esc(s.who)}になって、話しかける</small></button></div>${V.addr ? addrView() : ''}`;
+}
+// タクシーの運転手さんに見せる画面（ホテル名と住所は設定の「旅の予定」から。公開しているので、ここには書かない）
+function addrView() {
+  const t = S.settings.trip, on = t.hotel || t.addr;
+  return `<div class="showaddr" data-act="addrOff">${on ? `<div lang="zh-HK"><div class="zh">請去這間酒店，唔該。</div><div class="nm">${esc(t.hotel)}</div><div class="ad">${esc(t.addr)}</div></div>
+    <div class="note">（このホテルまでお願いします）<br>画面を押すと戻ります</div>`
+    : '<div class="ja">ホテルの名前と住所が、まだ入っていません</div><div class="note">「⚙ おとなの設定」の「旅の予定」に入れると、ここに大きく出ます。<br>画面を押すと戻ります</div>'}</div>`;
+}
+function tourBody(it, p) {
+  const s = TOUR.scenes[it.sid], l = tourCur(it), st = it.sub, th = it.mode === 'through';
+  const bub = (m) => `<div class="${m.w}" data-say="${esc(m.en)}" ${m.voice ? `data-voice="${m.voice}"` : ''}>${m.w === 'them' ? `<span class="face">${m.tr ? '🧳' : s.face}</span>` : ''}${esc(m.en)}<i>${esc(m.ja)}</i></div>`;
+  let chat = it.chat.map(bub).join(''), panel;
+  if (it.phase === 'listen' || it.phase === 'reply') {
+    if (it.asked) chat += '<div class="me">Sorry?<i>もう一回言って？</i></div>';
+    chat += it.got || (it.phase === 'reply' && !th) ? bub({ w: 'them', en: tourEn(it), ja: l.ja, voice: s.voice })
+      : `<div class="them hid" data-act="tagain"><span class="face">${s.face}</span>🔊 ……（よく聞いてね）</div>`;
+  }
+  const tools = '<div class="tools"><button data-act="tagain">🔁 もう一度</button><button data-act="tslow">🐢 ゆっくり</button></div>';
+  const addr = l.addr ? addrBtn : '';
+  if (it.phase === 'listen' && th) {
+    panel = '<div class="kind lis">👂 聞く番</div><div class="note">相手が話しているよ…</div><button class="btn sub" data-act="treply">返事をする ▶</button>';
+  } else if (it.phase === 'listen') {
+    panel = `<div class="kind lis">👂 聞く番：何と言われたかな？</div>${tools}
+      <div class="choices">${it.opts.map((x, i) => `<button class="choice ${it.got && x === l.ja ? 'right' : it.wrong.includes(x) ? 'wrong' : ''}" data-pick="${i}" ${it.got ? 'disabled' : ''}>${esc(x)}</button>`).join('')}</div>
+      ${it.got ? `<div class="praise">${it.wrong.length ? '正解はこれ！' : 'せいかい！ ⭐'}</div><button class="btn green" data-act="treply">返事をする ▶</button>`
+        : `${it.wrong.length ? '<div class="note">ざんねん。もう一度聞いてみよう。</div>' : ''}${it.sorry ? (it.sorry.wait ? '<div class="note big">聞き取っているよ…</div>' : askBub(it.sorry) + micBtn('🎤を押して「Sorry?」と言ってね'))
+          : '<button class="btn sub" data-act="tsorry">🎤 「Sorry?」と聞き返す<small>相手が、別の言い方でゆっくり言い直すよ</small></button>'}`}`;
+  } else if (it.phase === 'reply' && th) {
+    const c = tourMe(p, l);
+    panel = '<div class="kind rep">💬 返事の番</div>' + (st.stage === 'result' ? '<div class="note big">聞き取っているよ…</div>'
+      : `${tools}${addr}${st.hint ? `<div class="ja">「${esc(c.ja)}」</div>${st.hint > 1 ? `<div class="hintbox">${esc(maskEn(c.en))}</div>` : '<button class="link" data-act="hint2">💡 ヒント（英語の最初の文字）</button>'}`
+        : '<button class="link" data-act="hint">何と言えばいい？</button>'}${askBub(st)}${micBtn('🎤を押して返事をしてね')}${nextBtn(st, null, true)}`);
+  } else if (it.phase === 'reply') {
+    panel = `<div class="kind rep">💬 返事の番</div>${st.stage === 'result' ? '' : addr}${cardBody(st, tourMe(p, l), p, true)}`;
+  } else if (it.phase === 'swap') {
+    panel = `<div class="kind swp">🔄 あなたが${esc(s.who)}：話しかけよう</div>${cardBody(st, target().c, p, true)}`;
+  } else panel = '<div class="note">相手が話しているよ…</div><button class="btn sub" data-act="next">次へ ▶</button>';
+  return `<div class="body talk"><div class="talkt">${s.icon} ${esc(s.title)}</div><div class="chat">${chat}</div><div class="spacer"></div><div class="panel">${panel}</div></div>${V.addr ? addrView() : ''}`;
+}
+function tourEndView() {
+  const st = V.stats, ok = st.log.filter((x) => x.how === 'ok').length, s = TOUR.scenes[V.sid], ch = V.ch && TOUR.chapters.find((c) => c.id === V.ch);
+  const again = st.log.some((x) => x.how === 'ng' && x.card), swap = !ch && V.mode === 'talk';
+  return bar(ch ? `${esc(ch.title.split('　')[0])}を通しで おわり` : `${s.icon} ${esc(s.title)} おわり`) + `<div class="body">
+    <div class="pic">${ch ? '🎉' : s.icon}</div><div class="praise">${ch ? esc(ch.end) : '最後まで話せたね！'}</div>
+    <div class="stat"><div>言えた言葉<b>${ok} / ${st.log.length}</b></div><div>もらった星<b>⭐ ${starNum(st.stars)}</b></div></div>
+    ${st.log.map((x) => `<div class="res" data-say="${esc(x.en)}"><span>${{ ok: '⭕', ng: '🔁', skip: '―' }[x.how]}</span><span><b>${esc(x.en)}</b><small>${esc(x.ja)}</small></span><span>🔊</span></div>`).join('')}
+    ${again ? '<div class="tip">🔁 の言葉は、明日の「今日の練習」でもう一度出るよ。</div>' : ''}
+    <div class="spacer"></div>
+    ${swap ? '<button class="btn main" data-act="tourSwap">🔄 次は、役を交代してみよう</button>' : ''}
+    <button class="btn ${swap ? 'sub' : 'main'}" data-act="tour">香港の旅へもどる</button></div>`;
+}
+
 // ── 終わり ──
 function endView() {
   const p = me(), s = V.stats;
@@ -1176,6 +1387,13 @@ function settingsView() {
       <button class="btn sub" data-act="addPerson">＋ 練習する人を増やす</button>
     </div>
     <div class="card"><h3>✈ 出発の日</h3><input type="date" id="depart" value="${esc(s.depart)}"></div>
+    <div class="card"><h3>🧳 旅の予定</h3>
+      <div class="small">「香港の旅」と「旅の言葉」の会話に入ります。この機器の中だけに保存します。</div>
+      <div class="row"><div><div class="lbl">香港にいる日数（2〜14）</div><input type="number" id="tdays" value="${esc(s.trip.days)}" min="2" max="14" inputmode="numeric"></div>
+        <div><div class="lbl">荷物の数（1〜9）</div><input type="number" id="tbags" value="${esc(s.trip.bags)}" min="1" max="9" inputmode="numeric"></div></div>
+      <div class="lbl">ホテルの名前（香港での漢字の名前。タクシーで見せます）</div><input type="text" id="thotel" value="${esc(s.trip.hotel)}" autocomplete="off">
+      <div class="lbl">ホテルの住所（漢字で）</div><input type="text" id="taddr" value="${esc(s.trip.addr)}" autocomplete="off">
+    </div>
     <div class="card"><h3>🔊 Azure（お手本の声と発音の判定）</h3>
       <div class="lbl">キー</div><input type="password" id="azureKey" value="${esc(s.azureKey)}" autocomplete="off">
       <div class="lbl">地域（例：japaneast）</div><input type="text" id="azureRegion" value="${esc(s.azureRegion)}" autocomplete="off">
@@ -1229,6 +1447,8 @@ function bind() {
     if (t && !t.st.passed && norm(b.dataset.say) === tokens(t.c.en).map(norm).join(' ')) t.st.revealed = true;
     say(b.dataset.say, { slow: !!b.dataset.slow, voice: b.dataset.voice || undefined });
   }));
+  document.querySelectorAll('[data-tour]').forEach((b) => b.addEventListener('click', () => go({ name: 'scene', sid: b.dataset.tour })));
+  document.querySelectorAll('[data-through]').forEach((b) => b.addEventListener('click', () => startTour(TOUR.chapters.find((c) => c.id === b.dataset.through).scenes, 'through', b.dataset.through)));
   document.querySelectorAll('[data-spot]').forEach((b) => b.addEventListener('click', () => { const i = +b.dataset.spot; V.open = V.open === i ? -1 : i; render(); }));
   document.querySelectorAll('[data-scene]').forEach((b) => b.addEventListener('click', () => { V.scene = b.dataset.scene; render(); }));
   document.querySelectorAll('[data-big]').forEach((b) => b.addEventListener('click', () => { V.big = b.dataset.big; render(); }));
@@ -1245,6 +1465,7 @@ function keepSettings() {
   if (V.name !== 'settings') return;
   const s = S.settings;
   Object.assign(s, { azureKey: $('#azureKey').value.trim(), azureRegion: $('#azureRegion').value.trim().toLowerCase().replace(/\s+/g, ''), voice: $('#voice').value, depart: $('#depart').value });
+  s.trip = { days: clampInt($('#tdays').value, 2, 14, 4), bags: clampInt($('#tbags').value, 1, 9, 2), hotel: $('#thotel').value.trim(), addr: $('#taddr').value.trim() };
   voiceCache.clear(); save();
 }
 
@@ -1275,13 +1496,13 @@ async function act(a, el) {
       }
       case 'resetPerson': case 'delPerson': {
         if (el.dataset.sure !== '1') { el.dataset.sure = '1'; el.textContent = 'もう一度押すと消えます'; break; }
-        if (a === 'resetPerson') { Object.assign(S.people.find((q) => q.id === V.pid), { stars: 0, road: -1, cards: {}, talks: {}, days: {} }); toast('記録を消しました'); }
+        if (a === 'resetPerson') { Object.assign(S.people.find((q) => q.id === V.pid), { stars: 0, road: -1, cards: {}, talks: {}, days: {}, tour: { done: {}, v: {} } }); toast('記録を消しました'); }
         else { S.people = S.people.filter((q) => q.id !== V.pid); if (S.settings.cur === V.pid) S.settings.cur = ''; toast('消しました'); }
         save(); go({ name: 'settings' }); break;
       }
       case 'export': {
         keepSettings();
-        const data = { v: 2, people: S.people, depart: S.settings.depart };
+        const data = { v: 2, people: S.people, depart: S.settings.depart, trip: S.settings.trip };
         if ($('#withKeys').checked) data.keys = { azureKey: S.settings.azureKey, azureRegion: S.settings.azureRegion };
         const t = JSON.stringify(data); $('#xfer').value = t;
         try { await navigator.clipboard.writeText(t); toast('写しました（クリップボードにも入れました）。もう1台の同じ所に貼りつけて「取り込む」'); }
@@ -1291,7 +1512,7 @@ async function act(a, el) {
       case 'import': {
         let d; try { d = JSON.parse($('#xfer').value); } catch (e) { toast('貼りつけた文字が読めません'); break; }
         if (!d || d.v !== 2 || !Array.isArray(d.people)) { toast('この版の「写す」で作った文字を貼ってください'); break; }
-        S.people = d.people.filter((q) => q && q.id).map((q) => newPerson(q)); if (d.depart) S.settings.depart = d.depart;
+        S.people = d.people.filter((q) => q && q.id).map((q) => newPerson(q)); if (d.depart) S.settings.depart = d.depart; if (d.trip) Object.assign(S.settings.trip, d.trip);
         if (d.keys) Object.assign(S.settings, { azureKey: d.keys.azureKey || S.settings.azureKey, azureRegion: d.keys.azureRegion || S.settings.azureRegion });
         if (!S.people.some((q) => q.id === S.settings.cur)) S.settings.cur = '';
         save(); toast(`${S.people.length}人分の記録を取り込みました${d.keys ? '（キーも）' : ''}`); go({ name: 'who' }); break;
@@ -1304,7 +1525,8 @@ async function act(a, el) {
       case 'closeBig': V.big = null; render(); break;
       case 'saveVoices': await saveVoices(p); break;
       // 練習
-      case 'quit': settleCard(curItem()); if (V.stats.did) go({ name: 'end', stats: V.stats }); else go({ name: 'home' }); break;
+      case 'quit': if (it.type === 'tour') { tourSettle(it); go({ name: 'tour' }); break; }
+        settleCard(curItem()); if (V.stats.did) go({ name: 'end', stats: V.stats }); else go({ name: 'home' }); break;
       case 'hint': { const t = target(); t.st.hint = 1; t.st.ask = null; render(); break; }
       case 'reveal': { const t = target(); Object.assign(t.st, { stage: 'model', revealed: true, ask: null, miss: 0 }); render(); say(t.c.en); break; }
       case 'kana': target().st.kana = true; render(); break;
@@ -1320,7 +1542,18 @@ async function act(a, el) {
       case 'next': A.stopPlay(); nextStep(); break;   // 前の言葉の声が、次の画面で鳴らないように（版29）
       case 'lplay': say(cardFor(p, CARD[it.cid]).en, { voice: it.voice }); break;
       case 'lslow': say(cardFor(p, CARD[it.cid]).en, { voice: it.voice, slow: true }); break;
-      case 'tagain': case 'tslow': { const x = lastThem(it, p); if (x) say(x.l.en, { voice: COURSE.find((s) => s.id === it.sid).partner, slow: a === 'tslow' }); break; }
+      // 香港の旅（版31）
+      case 'tour': go({ name: 'tour' }); break;
+      case 'tourTalk': startTour([V.sid], 'talk'); break;
+      case 'tourSwap': startTour([V.sid], 'swap'); break;
+      case 'addr': V.addr = true; render(); break;
+      case 'addrOff': V.addr = false; render(); break;
+      case 'treply': A.stopPlay(); it.phase = 'reply'; render(); break;
+      case 'hint2': target().st.hint = 2; render(); break;
+      case 'tsorry': if (!hasAzure()) { toast('聞き返すには Azure のキーが要ります（おとなの設定）'); break; } it.sorry = freshState({ stage: 'model' }); render(); autoListen(); break;
+      case 'tagain': case 'tslow': {
+        if (it.type === 'tour') { say(tourEn(it), { voice: TOUR.scenes[it.sid].voice, slow: a === 'tslow' }); break; }
+         const x = lastThem(it, p); if (x) say(x.l.en, { voice: COURSE.find((s) => s.id === it.sid).partner, slow: a === 'tslow' }); break; }
       case 'tja': { const x = lastThem(it, p); if (x) { it.showJa[x.i] = true; render(); } break; }
       case 'tnext': A.stopPlay(); it.pos++; it.sub = freshState(); render(); talkArrive(); break;
     }
@@ -1345,6 +1578,7 @@ function settleCard(it, force) {
 // 「次へ」：いまの練習の結果をしまって進む
 function nextStep() {
   const it = curItem(), p = me();
+  if (it.type === 'tour') { tourNext(it); return; }
   if (it.type === 'talk') {
     const ls = talkLines(p, COURSE.find((s) => s.id === it.sid));
     if (it.pos < ls.length) { it.pos++; it.sub = freshState(); render(); talkArrive(); return; }
@@ -1360,6 +1594,7 @@ function nextStep() {
 }
 function pickChoice(id) {
   const it = curItem(), p = me();
+  if (it.type === 'tour') { tourPick(it, +id); return; }
   if (it.done) return;
   if (id === it.cid) {
     it.done = true;
@@ -1465,6 +1700,7 @@ function bindMic(b) {
 async function scoreIt(rec) {
   const t = target(); if (!t) return;
   const st = t.st, c = t.c, p = me();
+  if (t.soft) { await tourSorry(rec, st, c); return; }
   const back = st.stage === 'think' ? 'think' : 'model';   // 測れなかったときに戻す所（おさらいで答えを見せてしまわない）
   // 結果の画面から言い直して測れなかったときは、前の結果の画面のまま知らせる（版25。前の画面へ切りかえない）
   const prev = st.stage === 'result' && st.res ? { res: st.res, judge: st.judge, comment: st.comment, more: st.more, focus: st.focus, mine: st.mine, praise: st.praise } : null;
@@ -1484,6 +1720,7 @@ async function scoreIt(rec) {
       // 版28（12/21 ユーザー）：合計には見えている星（★3½ なら 3½）を足す。前は 1〜3 を足したので、★4½ でも 2 しか増えなかった
       if (!st.passed) { st.passed = true; st.stars = j.stars; addStars(p, j.s5); V.stats.stars += j.s5; save(); settleCard(curItem()); }
     }
+    if (curItem().mode === 'through') { tourNext(curItem()); return; }   // 通しで話すときは、途中で採点を見せずに進む
     const cm = p.kid ? kidComment(r, j, c) : teacherComment(r, j, c);
     st.comment = cm.comment; st.more = cm.more || [];
     st.focus = cm.words.filter((w) => tokens(c.en).some((x) => norm(x) === norm(w)));

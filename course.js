@@ -5,6 +5,8 @@
 //   acc（強く言う所。kana の、いちばん強く・高く言う所を [ ] でかこむ。「、」は少し区切る所。上げるか下げるかは en の「?」で決まる）, tip（ひとことの説明）, trip（旅行中モードの場面）
 //   en の {name} は英語の名前、{age} は年齢（英語の数）に、ja の {age} は数字に置きかわる。入っていない人には出さない。
 // やりとりのステップ：lines に ['t', 相手の英語, 日本語訳] と ['m', 前のステップのカードの id] を順に。partner は相手の声。
+//   who（'kid' は子どもだけ、'ad' はおとなだけに出すカード。無ければ両方）
+//   {d}・{dw}・{D}・{dk}＝旅の日数（数字・英語・先頭が大文字の英語・カタカナ）、{b}・{bw}・{B}・{bk}・{ba}＝荷物の数（同じ順。ba は acc 用）。設定の「旅の予定」から入る
 // 英語は教科書の言い方でなく、ふだんの会話で実際に使う言い方にする（12/20 ユーザーの希望）。
 'use strict';
 
@@ -152,7 +154,86 @@ window.COURSE = [
     ['t', 'Thank you! Have a nice day!', 'ありがとうございます！ よい一日を！'],
     ['m', 'bye'],
   ] },
+  // ここから「香港の旅」（下の TOUR）の返事に使う言葉。返事の多くは上のカードをそのまま使う（版31）
+  { id: 'tour1', icon: '🛬', title: '旅の言葉：香港に到着', cards: [
+    { id: 'tdays', who: 'kid', pic: '📅', ja: '{d}日です', en: '{D} days.', kana: '{dk} デイズ', acc: '{dk} [デイ]ズ',
+      tip: '「何日いるの？」と聞かれたら、日数だけで答えられます。2日より多いときは、days と s を付けます。' },
+    { id: 'tdaysad', who: 'ad', pic: '📅', ja: '{d}日間います', en: "We're here for {dw} days.", kana: 'ウィア ヒア フォー {dk} デイズ', acc: 'ウィア ヒア フォー {dk} [デイ]ズ',
+      tip: '入国審査で必ずと言ってよいほど聞かれます。日数だけ（{D} days.）でも通じます。' },
+    { id: 'tvac', who: 'ad', pic: '🏖', ja: 'はい、旅行です', en: "Yes, we're on vacation.", kana: 'イェス ウィア オン ヴェイケイション', acc: 'イェス、ウィア オン ヴェイ[ケイ]ション',
+      tip: '香港では vacation の代わりに holiday と言う人も多いです。どちらも「休みの旅行」です。' },
+    { id: 'thotel', who: 'kid', pic: '🏨', ja: 'このホテルまでお願いします', en: 'This hotel, please.', kana: 'ディス ホウテル プリーズ', acc: 'ディス ホウ[テ]ル、プリーズ',
+      tip: 'タクシーで、ホテルの住所を見せながら言います。hotel は「テ」を強く言います。' },
+    { id: 'thotelad', who: 'ad', pic: '🏨', ja: 'このホテルまでお願いします', en: 'To this hotel, please.', kana: 'トゥ ディス ホウテル プリーズ', acc: 'トゥ ディス ホウ[テ]ル、プリーズ',
+      tip: 'タクシーで、ホテルの住所を見せながら言います。to（〜まで）は軽く短く言います。' },
+    { id: 'tbags', who: 'kid', pic: '🧳', ja: '（荷物が）{b}つあります', en: '{B}.', kana: '{bk}', acc: '{ba}',
+      tip: '「荷物はある？」と聞かれたら、数＋bags で答えられます。' },
+    { id: 'tbagsad', who: 'ad', pic: '🧳', ja: 'はい、（荷物が）{b}つあります', en: 'Yes, {bw}.', kana: 'イェス {bk}', acc: 'イェス、{ba}',
+      tip: 'スーツケースも、手に持つかばんも bag です。' },
+    { id: 'tresv', who: 'ad', pic: '📖', ja: 'はい、予約しています', en: 'Yes, I have a reservation.', kana: 'イェス アイ ハヴァ レザヴェイション', acc: 'イェス、アイ ハヴァ レザ[ヴェイ]ション',
+      tip: 'ホテルでもレストランでも使えます。have a はつなげて「ハヴァ」。' },
+    { id: 'tsure', who: 'ad', pic: '💳', ja: 'はい、どうぞ（カードを渡す）', en: 'Sure. Here you go.', kana: 'シュア ヒア ユー ゴウ', acc: 'シュア、ヒア ユー [ゴ]ウ',
+      tip: 'Sure. は「もちろん」。頼まれたことに気持ちよく応じる、ふだんの言い方です。' },
+  ] },
 ];
+
+// 「香港の旅」（12/22 ユーザーが決めた・版31）：到着から帰りの飛行機まで、場面の順に話す練習。
+// scenes：face・who（相手）, voice（相手の声）, set（場面の説明）, addr（運転手さんに見せる画面を出す）, lines（会話）
+// lines の1つ：en（相手の言葉を2通りほど。練習のたびにランダムに出す。同じ返事で答えられる言い方だけを組にする）,
+//   ja（意味）, no（聞く番で出す、まちがいの意味2つ）, me（返事のカードの id。子どもとおとなで違うときは {kid, ad}）,
+//   kana・acc（en の1つ目の読み方と強く言う所。「役を交代」で使う）, sw（1＝お子さんも「役を交代」で言う短い言葉）, only（'kid'／'ad' だけに出す）
+window.TOUR = {
+  chapters: [
+    { id: 'ch1', title: '1章　香港に到着', scenes: ['imm', 'taxi', 'hotel'], end: '空港からホテルまで行けたね！' },
+    { id: 'ch2', title: '2章　町へ出かける', soon: 'ホテルを出る・買い物・食事・観光・ホテルへ帰る' },
+    { id: 'ch3', title: '3章　日本へ帰る', soon: 'チェックアウト・タクシー・搭乗手続き・飛行機に乗る' },
+    { id: 'ch4', title: '困ったとき', soon: '迷子・忘れ物・体調' },
+  ],
+  scenes: {
+    imm: { icon: '🛂', title: '入国審査', face: '👮‍♀️', who: '係の人', voice: 'en-HK-YanNeural',
+      set: '飛行機をおりて、係の人にパスポートを見せる所です。聞かれることは、だいたい決まっています。',
+      lines: [
+        { en: ['Hello. Passport, please.', 'Hi. Can I see your passport?'], ja: 'パスポートを見せてください', no: ['荷物を見せてください', '名前を書いてください'],
+          me: 'herego', sw: 1, kana: 'ハロー パスポート プリーズ', acc: 'ハロー、[パ]スポート、プリーズ' },
+        { en: ['How long are you staying?', 'How long will you be here?'], ja: '何日いますか？', no: ['何人で来ましたか？', 'どこに泊まりますか？'],
+          me: { kid: 'tdays', ad: 'tdaysad' }, sw: 1, kana: 'ハウ ロング アー ユー ステイング', acc: 'ハウ ロング アー ユー ス[テイ]ング' },
+        { en: ['Are you here on vacation?', 'Are you here on holiday?'], ja: '旅行で来ましたか？', no: ['日本から来ましたか？', '香港は初めてですか？'],
+          me: { kid: 'yes', ad: 'tvac' }, kana: 'アー ユー ヒア オン ヴェイケイション', acc: 'アー ユー ヒア オン ヴェイ[ケイ]ション' },
+        { en: ['Okay. Enjoy your stay!', 'All good. Have a nice trip!'], ja: '楽しんでくださいね', no: ['もう一度並んでください', 'あちらで待ってください'],
+          me: 'thanks2', sw: 1, kana: 'オウケイ エンジョイ ユア ステイ', acc: 'オウケイ、エンジョイ ユア ス[テイ]' },
+      ] },
+    taxi: { icon: '🚕', title: 'タクシー', face: '👨‍✈️', who: '運転手さん', voice: 'en-HK-SamNeural', addr: true,
+      set: '空港からホテルまで乗ります。英語があまり通じない運転手さんもいるので、ホテルの住所を見せながら言いましょう。',
+      lines: [
+        { en: ['Hi! Where to?', 'Hello! Where are you going?'], ja: 'どこまで行きますか？', no: ['何人乗りますか？', 'どこから来ましたか？'],
+          me: { kid: 'thotel', ad: 'thotelad' }, addr: 1, sw: 1, kana: 'ハイ ウェア トゥー', acc: 'ハイ、ウェア [トゥー]' },
+        { en: ['Any bags?', 'Do you have any bags?'], ja: '荷物はありますか？', no: ['急いでいますか？', '寒くないですか？'],
+          me: { kid: 'tbags', ad: 'tbagsad' }, sw: 1, kana: 'エニー バッグズ', acc: 'エニー [バッ]グズ' },
+        { en: ['Seat belts, please.', 'Please put on your seat belt.'], ja: 'シートベルトをしてください', no: ['ドアを閉めてください', 'ここで降りてください'],
+          me: 'ok', sw: 1, kana: 'スィート ベルツ プリーズ', acc: '[スィー]ト ベルツ、プリーズ' },
+        { en: ['Here we are.', "Okay, we're here."], ja: '着きましたよ', no: ['道が混んでいます', 'もうすぐ着きます'],
+          me: { kid: 'thanks', ad: 'howmuch' }, sw: 1, kana: 'ヒア ウィー アー', acc: 'ヒア ウィー [アー]' },
+        { only: 'ad', en: ['Three hundred and fifty dollars.', "It's three hundred and fifty."], ja: '350ドルです', no: ['315ドルです', '530ドルです'],
+          me: 'herego', kana: 'スリー ハンドレッド アンド フィフティー ダラーズ', acc: 'スリー ハンドレッド アンド フィフティー [ダ]ラーズ' },
+      ] },
+    hotel: { icon: '🏨', title: 'ホテルにチェックイン', face: '👩‍💼', who: '受付の人', voice: 'en-HK-YanNeural',
+      set: 'ホテルに着いて、受付で部屋の鍵をもらう所です。時間や部屋の番号は、数字をよく聞きましょう。',
+      lines: [
+        { en: ['Hello. Checking in?', 'Hi! Are you checking in?'], ja: 'チェックインですか？', no: ['タクシーを呼びますか？', '荷物を預けますか？'],
+          me: { kid: 'yesplease', ad: 'tresv' }, sw: 1, kana: 'ハロー チェッキング イン', acc: 'ハロー、チェッキング [イ]ン' },
+        { only: 'kid', en: ["What's your name?", 'Can I have your name?'], ja: '名前を教えてください', no: ['何歳ですか？', 'どこから来ましたか？'],
+          me: 'im', sw: 1, kana: 'ワッツ ユア ネイム', acc: 'ワッツ ユア [ネイ]ム' },
+        { only: 'ad', en: ['Can I see your passport?', 'Your passport, please.'], ja: 'パスポートを見せてください', no: ['予約の番号を教えてください', 'ここに名前を書いてください'],
+          me: 'herego', kana: 'キャナイ スィー ユア パスポート', acc: 'キャナイ スィー ユア [パ]スポート' },
+        { only: 'ad', en: ['Can I have a credit card for the deposit?', 'I need a credit card for the deposit.'], ja: '保証金のために、クレジットカードをお願いします', no: ['部屋代を、現金で払ってください', 'カードは使えません'],
+          me: 'tsure', kana: 'キャナイ ハヴァ クレディット カード フォー ザ ディパズィット', acc: 'キャナイ ハヴァ クレディット カード フォー ザ ディ[パ]ズィット' },
+        { en: ['Breakfast is from seven to ten.', "You can have breakfast from seven to ten."], ja: '朝食は7時から10時までです', no: ['朝食は6時から9時までです', '朝食は11時までです'],
+          me: 'ok', kana: 'ブレックファスト イズ フロム セヴン トゥ テン', acc: 'ブレックファスト イズ フロム セヴン トゥ [テ]ン' },
+        { en: ["Here's your key. Room five oh two.", "You're in room five oh two. Here's your key."], ja: '鍵をどうぞ。502号室です', no: ['鍵をどうぞ。512号室です', '鍵をどうぞ。205号室です'],
+          me: 'thanks', kana: 'ヒアズ ユア キー ルーム ファイヴ オウ トゥー', acc: 'ヒアズ ユア キー、ルーム ファイヴ オウ [トゥー]' },
+      ] },
+  },
+};
 
 // 子どもだけの「香港めぐりすごろく」（12/21 ユーザーが選んだ・版28）。星120こで1マス進む。全部で25マス。
 // 香港を象徴する特別な物だけにする（12/21 ユーザー「日本でもどこでもあるような物では全く楽しくない」）。

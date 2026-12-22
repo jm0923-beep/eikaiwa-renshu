@@ -21,6 +21,15 @@
 - 見本：`見本/新しい画面の見本.html`（12/20 に見せて決めた形。見本の文はひらがなが多いが、作ったソフトは漢字まじりに直した）
 - **iPhone の上がぼやけないように**：`apple-mobile-web-app-status-bar-style` は `default` のまま。`black-translucent` にすると iOS 26 でホーム画面のアイコンから開いたとき上端がぼやける（航海日誌で起きた）
 
+- **「香港の旅」（12/22 ユーザーが決めた・1章を版31で作った）**：到着から帰りの飛行機に乗るまでの会話を、場面の順に練習する。中身は `course.js` の `TOUR`、動きは `app.js` の「香港の旅」の節（`startTour`〜`tourEndView`）。見本：`見本/香港の旅の見本.html`
+  - **できている**：1章（入国審査・タクシー・ホテルにチェックイン）。**まだ**：2章 町へ（ホテルを出る・買い物・食事・観光・ホテルへ帰る）、3章 帰国（チェックアウト・タクシー・搭乗手続き・保安検査と搭乗）、困ったとき（迷子・忘れ物・体調）。1章を iPhone で試してもらってから足す
+  - 前からある練習はすべて残し、ホームに入口を1つ足した。新しい言葉（ステップ `tour1`）は「今日の練習」にも、前のステップの続きとして出る（ユーザーが選んだ案A）。「香港の旅」は、ステップが途中でも開ける
+  - 話してみる＝聞く番（英語の文字を隠し、意味を3つから選ぶ。一度で正解なら星1）→ 返事の番（やりとりと同じ `cardBody`）。役を交代＝相手の言葉を自分が言う（子どもは `sw` の短い言葉だけ、ほかはソフトが言う）。通しで話す＝章を続けて、採点は最後にまとめて
+  - 「Sorry?」と声で聞き返すと（`tourSorry`。星も記録も付けない）、もう片方の言い方でゆっくり言い直す
+  - 返事が言えなかった言葉は、次の日の「今日の練習」に出る（`tourSettle`）。言わずに次へ進んだときと、言えたときは、カードの記録を変えない
+  - **相手の言葉は、全部の場面で2通りほど用意し、練習のたびにランダムに出す**（12/22 ユーザーの希望。`tourPickVar`、同じ言い方は3回続けない）。同じ返事で答えられる言い方だけを組にする（How many nights? は返事が「3泊」に変わるので、How long are you staying? とは組にしない）
+  - 返事は子どもとおとなで分ける（カードの `who`、会話の `me: {kid, ad}`・`only`）。日数・荷物の数・ホテルの名前と住所は設定の「旅の予定」（`settings.trip`）から入れ、コードに書かない。部屋番号は「five oh two」と離して書く（つなげると発音の判定で単語が合わない）
+
 ## 練習の流れ
 - 開くと「だれが練習する？」→ ホーム（香港まであと○日・続けて○日・星・「今日の練習」・香港への道（ステップの地図）・旅行で使う・聞くだけ）
 - **今日の練習**（`buildToday`）：おさらい（日が来たカード、12まで）→ 新しい言葉（いま進めているステップから4つ。おさらいが8を超える日は2つ）→ 聞いて選ぶ（4問）→ やりとり（来たもの）
@@ -54,7 +63,7 @@ tools/serve.js  確認用のサーバー（http://localhost:8790/、.claude/laun
 ```
 
 ## 作りの要点
-- 保存：localStorage `eikaiwa.v2` = `{settings: {azureKey, azureRegion, voice, depart, cur}, people: [{id, name, icon, en, age, kid, level, stars, cards: {id: {lv, due, n}}, talks: {id: {lv, due}}, days: {日付: {stars, n}}}]}`。**機器ごと**（iPhone ではホーム画面のアイコンと Safari でも別）。設定の「写す／取り込む」で移す（取り込むと置きかわる）
+- 保存：localStorage `eikaiwa.v2` = `{settings: {azureKey, azureRegion, voice, depart, cur, trip: {days, bags, hotel, addr}}, people: [{id, name, icon, en, age, kid, level, stars, cards: {id: {lv, due, n}}, talks: {id: {lv, due}}, days: {日付: {stars, n}}, tour: {done, v}}]}`。**機器ごと**（iPhone ではホーム画面のアイコンと Safari でも別）。設定の「写す／取り込む」で移す（取り込むと置きかわる）
 - 作った声は IndexedDB `eikaiwa-voice` にしまって使い回す（Azure の量の節約と旅行中モード）
 - 録音：Web Audio で生の音を集め 16kHz・16bit に直し、Azure の push stream に入れて連続認識（`mergeAssess`）。iPhone のため ScriptProcessor。**録り終えたらすぐマイクを手放す**（開いたままだと iPhone は通話の形になり、お手本の声がとても小さくなる。版12）。そのため合図のたびに「⏳ 準備中」→「🔴 どうぞ」になる。iPhone の音の仕組みが止まったままなら、「もう一度🎤を押してね」と出す。マイクを開いたあと音の仕組みが動き出すのを3秒まで待つ（版19。前は0.8秒で足りないことがあった）
 - 声：Azure の声（SSML、ふつう −8%・ゆっくり −35%）を AudioContext で鳴らす（iPhone は通信のあとの audio.play() が止められるため）。音の仕組みは押すたび（touchend・click も）に running でなければ起こし直す（iPhone の interrupted 対策）。**マナーモードでは鳴らなくてよい**（12/21 ユーザー。audioSession を playback にしない）。声を作る道具（SpeechSynthesizer）は使い回し、頼みは1つずつ順に。Azure F0 は1分に20回ほどまでなので、混んだら待ってやり直す。次の練習の声は先に作る（prefetchNext）
@@ -79,4 +88,4 @@ tools/serve.js  確認用のサーバー（http://localhost:8790/、.claude/laun
 - 公開済み：https://jm0923-beep.github.io/eikaiwa-renshu/ （GitHub jm0923-beep/eikaiwa-renshu・公開・GitHub Pages の main）。直したら commit・push すると1〜2分で変わる
 - 版11は確認用のブラウザ（iPhone の大きさ・試しモード）で流れを確かめただけ。**本物の Azure の声と判定、iPhone の実機はまだ**
 - Azure のキー：eikaiwa-speech-0923・F0・Japan East。iPhone ではホーム画面のアイコンから開いて、おとなの設定でキーを入れる（Safari とは保存が別）。Gemini のキー（AI Studio の「英会話練習」）はもう使わないので、消してよい
-- 次の版：香港の場面（空港・ホテル・地下鉄 MTR・ディズニーなど）のステップを足す。段階2で AI の会話相手（Claude API、話す内容を旅行の場面にしぼる）を入れるかを決める。苦手な音の練習（段階3）
+- 次の版：「香港の旅」の2章・3章・困ったときを足す。段階2で AI の会話相手（Claude API、話す内容を旅行の場面にしぼる）を入れるかを決める。苦手な音の練習（段階3）

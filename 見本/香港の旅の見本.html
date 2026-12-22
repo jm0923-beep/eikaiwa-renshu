@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>「香港の旅」の見本（12/22）</title>
+<!-- 見た目は本物の style.css（版30）を写した物。声はブラウザの声、採点は見せかけ（マイクは使わない） -->
+<style>
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  background: #e0f2fe; color: #1f2937;
+  font-family: "Hiragino Maru Gothic ProN", "BIZ UDPGothic", "Hiragino Sans", "Yu Gothic UI", "Meiryo", sans-serif;
+  -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
+}
+button { font: inherit; color: inherit; cursor: pointer; }
+#app {
+  max-width: 480px; margin: 0 auto; min-height: 100%; height: 100dvh;
+  background: #fffdf7; display: flex; flex-direction: column; box-shadow: 0 0 24px rgba(0,0,0,.08);
+}
+/* 上の帯。iPhone の時計の所には入り込まない（apple-mobile-web-app-status-bar-style は default。black-translucent にすると iOS 26 で上がぼやける） */
+.bar {
+  background: #0284c7; color: #fff; padding: 12px 12px 10px;
+  font-size: 16px; font-weight: bold; display: flex; align-items: center; gap: 8px; flex: none;
+}
+.bar .t { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar small { font-weight: normal; font-size: 13px; opacity: .95; }
+.bar button { background: rgba(255,255,255,.18); border: 0; color: #fff; font-size: 14px; padding: 5px 10px; border-radius: 10px; }
+.prog { height: 8px; background: #bae6fd; flex: none; }
+.prog i { display: block; height: 100%; background: #facc15; transition: width .3s; }
+.body {
+  padding: 14px 16px calc(16px + env(safe-area-inset-bottom)); flex: 1; display: flex; flex-direction: column;
+  gap: 10px; overflow-y: auto; font-size: 15px;
+}
+.body > * { flex-shrink: 0; }
+.spacer { flex: 1 1 0; min-height: 4px; }
+/* 「次へ」は中身が長くても画面の下に隠れないよう、下に止めておく（iPhone の下の線の上。版27） */
+.body .btn[data-act="next"] { position: sticky; bottom: calc(10px + env(safe-area-inset-bottom)); z-index: 2; }
+.lbl { font-size: 13px; color: #475569; font-weight: bold; margin-top: 4px; }
+.note { font-size: 13px; color: #64748b; text-align: center; line-height: 1.6; }
+.note.big { font-size: 17px; }
+.small { font-size: 12.5px; color: #64748b; line-height: 1.6; }
+.center { text-align: center; }
+.q { font-size: 22px; font-weight: bold; text-align: center; margin-top: 18px; }
+.hint { background: #fef9c3; border-radius: 12px; padding: 9px 11px; font-size: 13.5px; line-height: 1.6; }
+
+.btn {
+  display: block; width: 100%; background: #0284c7; color: #fff; text-align: center; padding: 13px 8px; border-radius: 16px;
+  font-weight: bold; font-size: 16px; border: 0; line-height: 1.35;
+}
+.btn.main { font-size: 20px; padding: 16px 8px; box-shadow: 0 4px 0 #075985; }
+.btn.main small { display: block; font-weight: normal; font-size: 13px; margin-top: 3px; }
+.btn.main:active, .btn.green:active { transform: translateY(3px); box-shadow: 0 1px 0 #075985; }
+.btn.sub { background: #e0f2fe; color: #075985; font-weight: bold; font-size: 15px; }
+.btn.green { background: #16a34a; box-shadow: 0 4px 0 #166534; font-size: 18px; }
+.btn small { display: block; font-weight: normal; font-size: 12px; margin-top: 2px; }
+/* おさらいか初めての言葉かの帯（版22） */
+.kind { text-align: center; font-weight: bold; font-size: 15px; border-radius: 12px; padding: 7px 8px; }
+.kind.new { background: #fef3c7; color: #92400e; border: 2px solid #fcd34d; }
+.kind.rev { background: #e0f2fe; color: #075985; border: 2px solid #7dd3fc; }
+.kind.lis { background: #ede9fe; color: #5b21b6; border: 2px solid #c4b5fd; }
+.btn.yellow { background: #fde047; color: #713f12; }
+.btn.red { background: #fee2e2; color: #b91c1c; }
+.btn.play { font-size: 40px; padding: 18px; margin-top: 10px; }
+.link { background: none; border: 0; color: #0369a1; text-decoration: underline; font-size: 14px; padding: 6px; align-self: center; }
+.link.inline { display: inline; padding: 0; font-size: 13px; }
+.row { display: flex; gap: 8px; }
+.row > * { flex: 1; }
+
+/* だれが練習する？ */
+.who { display: flex; flex-direction: column; gap: 12px; margin: 14px 0 4px; }
+.whob { background: #fff; border: 3px solid #bae6fd; border-radius: 20px; padding: 18px 10px; font-size: 24px; font-weight: bold; display: flex; align-items: center; justify-content: center; gap: 12px; }
+.whob span { font-size: 34px; }
+.whob:active { background: #f0f9ff; }
+
+/* ホーム */
+.stat { display: flex; gap: 6px; }
+.stat div { flex: 1; background: #fff; border: 2px solid #e2e8f0; border-radius: 14px; text-align: center; padding: 7px 2px; font-size: 12px; color: #475569; }
+.stat b { display: block; font-size: 22px; color: #0f172a; margin-top: 2px; }
+.done { background: #dcfce7; color: #166534; border-radius: 12px; padding: 8px; text-align: center; font-weight: bold; font-size: 14px; }
+.map { display: flex; flex-direction: column; gap: 6px; }
+.st { display: flex; align-items: center; gap: 10px; background: #fff; border: 2px solid #e2e8f0; border-radius: 14px; padding: 9px 12px; font-size: 15px; text-align: left; }
+.st.now { border-color: #0284c7; background: #f0f9ff; font-weight: bold; }
+.st.lock { opacity: .45; }
+.st .e { font-size: 20px; }
+.st .n { flex: 1; }
+.st small { color: #64748b; font-weight: normal; font-size: 13px; }
+
+/* カード */
+.pic { font-size: 72px; text-align: center; line-height: 1.15; margin-top: 6px; }
+.pic.sm { font-size: 40px; margin-top: 0; }
+.ja { font-size: 22px; font-weight: bold; text-align: center; line-height: 1.5; }
+.en { font-size: 34px; font-weight: bold; text-align: center; color: #0c4a6e; line-height: 1.3; }
+.kana { text-align: center; color: #64748b; font-size: 15px; }
+.kana.acc b { color: #dc2626; font-size: 19px; }
+.tip { background: #f0fdf4; border: 2px solid #bbf7d0; border-radius: 14px; padding: 9px 11px; font-size: 14px; line-height: 1.7; }
+.hintbox { text-align: center; font-size: 30px; font-weight: bold; color: #0369a1; letter-spacing: 2px; background: #f0f9ff; border-radius: 12px; padding: 6px; }
+.mic {
+  width: 100px; height: 100px; border-radius: 50%; background: #ef4444; color: #fff; display: flex; align-items: center;
+  justify-content: center; font-size: 42px; margin: 6px auto 0; box-shadow: 0 0 0 9px #fee2e2; border: 0; flex: none;
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: none;
+}
+.mic.on { background: #b91c1c; box-shadow: 0 0 0 16px #fecaca; transform: scale(1.06); }
+.mic.go { animation: micgo 1s ease-in-out infinite; }   /* 🔴 どうぞ：話してよい合図 */
+@keyframes micgo { 50% { box-shadow: 0 0 0 22px #fee2e2; } }
+.mic + .note { position: relative; z-index: 1; margin-top: 12px; font-weight: bold; }   /* 輪の上に「どうぞ」などを見せる */
+.words { font-size: 34px; font-weight: bold; text-align: center; line-height: 1.5; margin-top: 10px; }
+.words .w { display: inline-block; margin: 0 3px; }
+.ok { color: #16a34a; }
+.mid { color: #ea580c; text-decoration: underline wavy #ea580c; text-underline-offset: 6px; }
+.ng { color: #dc2626; text-decoration: underline wavy #dc2626; text-underline-offset: 6px; }
+.om { color: #dc2626; text-decoration: line-through; opacity: .75; }
+/* 星5つ（版27）：うすい星の上に、塗る分だけ切った星を重ねる（半分は左半分） */
+.stars { font-size: 34px; text-align: center; line-height: 1.1; }
+.stars .sr { position: relative; display: inline-block; margin: 0 2px; }
+.stars .sr .bg { opacity: .18; }
+.stars .sr .fg { position: absolute; left: 0; top: 0; overflow: hidden; white-space: nowrap; }
+.praise { font-size: 26px; font-weight: bold; text-align: center; color: #16a34a; }
+.praise.oshii { color: #ea580c; }
+.bub { background: #eef2ff; border-radius: 14px; padding: 10px 12px; font-size: 14.5px; line-height: 1.7; display: flex; gap: 8px; align-items: flex-start; }
+.bub .f { font-size: 26px; line-height: 1; }
+.more { background: #f8fafc; border: 2px solid #e2e8f0; border-radius: 14px; padding: 8px 12px; font-size: 14px; line-height: 1.7; }
+.more summary { cursor: pointer; font-weight: bold; color: #4f46e5; }
+.more ul { margin: 6px 0 2px; padding-left: 1.2em; }
+.more li { margin: 4px 0; }
+.score { display: flex; justify-content: space-between; font-size: 12px; background: #f1f5f9; border-radius: 10px; padding: 8px 10px; }
+.score b { font-size: 16px; }
+.score .pass b { color: #16a34a; }
+.score .fail b { color: #dc2626; }
+
+/* 聞いて選ぶ */
+.choices { display: flex; flex-direction: column; gap: 9px; }
+.choice { background: #fff; border: 3px solid #e2e8f0; border-radius: 16px; padding: 12px 14px; font-size: 19px; font-weight: bold; text-align: left; display: flex; align-items: center; gap: 12px; }
+.choice span { font-size: 28px; }
+.choice.right { border-color: #16a34a; background: #dcfce7; }
+.choice.wrong { border-color: #fca5a5; background: #fef2f2; opacity: .6; }
+.choice:disabled { color: inherit; }
+
+/* やりとり */
+.talkt { text-align: center; font-weight: bold; color: #0369a1; }
+.chat { display: flex; flex-direction: column; gap: 8px; }
+.them, .me { max-width: 88%; padding: 9px 12px; border-radius: 16px; font-size: 17px; line-height: 1.5; }
+.them { background: #f1f5f9; align-self: flex-start; }
+.them .face { margin-right: 6px; }
+.them i, .me i { display: block; font-style: normal; color: #64748b; font-size: 13px; margin-top: 3px; }
+.me { background: #dbeafe; align-self: flex-end; }
+.me.todo { background: #fff; border: 2px dashed #93c5fd; color: #475569; font-size: 15px; }
+.tools { display: flex; gap: 6px; }
+.tools button { flex: 1; background: #e5e7eb; border: 0; border-radius: 12px; text-align: center; padding: 9px 2px; font-size: 13px; }
+.panel { border-top: 2px solid #e2e8f0; padding-top: 10px; display: flex; flex-direction: column; gap: 9px; }
+.panel .ja { font-size: 19px; }
+.panel .en { font-size: 28px; }
+.panel .words { font-size: 28px; margin-top: 0; }
+.panel .mic { width: 84px; height: 84px; font-size: 34px; }
+.panel .praise { font-size: 22px; }
+.panel .words + .praise { margin-top: -6px; }
+
+/* 旅行で使う */
+.tabs { display: flex; gap: 6px; }
+.tabs button { flex: 1; border: 0; border-radius: 12px; background: #e0f2fe; color: #075985; padding: 9px 2px; font-size: 13.5px; font-weight: bold; }
+.tabs button.on { background: #0284c7; color: #fff; }
+.phrase { background: #fff; border: 2px solid #e2e8f0; border-radius: 14px; display: flex; align-items: center; gap: 6px; padding: 4px 6px 4px 4px; }
+.phrase .x { flex: 1; background: none; border: 0; text-align: left; padding: 6px 8px; }
+.phrase .x b { font-size: 19px; display: block; color: #0c4a6e; }
+.phrase .x span { font-size: 13px; color: #64748b; }
+.phrase .s { font-size: 22px; background: #e0f2fe; border: 0; border-radius: 50%; width: 48px; height: 48px; flex: none; }
+.bigshow { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 20px; padding: 24px; background: #fff; }
+.bigen { font-size: 52px; font-weight: bold; text-align: center; color: #0c4a6e; line-height: 1.25; }
+.bigja { font-size: 20px; text-align: center; color: #475569; }
+
+/* 設定 */
+.card { border: 2px solid #e2e8f0; border-radius: 14px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; background: #fff; }
+.card h3 { margin: 0; font-size: 15px; }
+.card .it { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 10px; text-align: left; display: flex; flex-direction: column; gap: 2px; font-size: 16px; }
+.card .it small { color: #64748b; font-size: 12px; }
+textarea, input[type=text], input[type=password], input[type=number], input[type=date], select {
+  width: 100%; border: 1px solid #cbd5e1; border-radius: 10px; padding: 10px; font: inherit; font-size: 16px; background: #fff; color: inherit;
+}
+textarea { height: 80px; resize: vertical; }
+.seg { display: flex; border: 1px solid #cbd5e1; border-radius: 12px; overflow: hidden; }
+.seg button { flex: 1; text-align: center; padding: 10px 2px; font-size: 14px; border: 0; border-right: 1px solid #cbd5e1; background: #fff; }
+.seg button:last-child { border-right: 0; }
+.seg button.on { background: #0284c7; color: #fff; font-weight: bold; }
+.icons { display: flex; flex-wrap: wrap; gap: 6px; }
+.icons button { font-size: 26px; width: 48px; height: 48px; border-radius: 12px; border: 2px solid #e2e8f0; background: #fff; }
+.icons button.on { border-color: #0284c7; background: #e0f2fe; }
+
+.busy { position: fixed; inset: 0; background: rgba(255,255,255,.8); display: flex; align-items: center; justify-content: center; z-index: 20; font-size: 16px; color: #0369a1; font-weight: bold; text-align: center; padding: 20px; }
+#toast {
+  position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translateX(-50%); max-width: 440px; width: calc(100% - 32px);
+  background: rgba(31,41,55,.94); color: #fff; padding: 11px 14px; border-radius: 14px; font-size: 14.5px; line-height: 1.5;
+  opacity: 0; pointer-events: none; transition: opacity .25s; z-index: 30;
+}
+#toast.show { opacity: 1; }
+.demo { background: #fef3c7; color: #92400e; font-size: 12px; text-align: center; padding: 4px; flex: none; }
+
+/* 香港めぐりすごろく（子どもだけ・版28） */
+.rd-card { display: block; width: 100%; text-align: left; background: #fff7ed; border: 2px solid #fdba74; border-radius: 14px; padding: 9px 12px; font-size: 14px; color: #1f2937; }
+.rd-card b { color: #9a3412; }
+.rd-card small { display: block; color: #9a3412; font-size: 12.5px; }
+.rd-strip { display: flex; align-items: center; margin: 14px 0 4px; }
+.rd-strip span { width: 34px; height: 34px; border-radius: 50%; background: #fff; border: 2px solid #fdba74; display: flex; align-items: center; justify-content: center; font-size: 17px; flex: none; position: relative; }
+.rd-strip span.d { background: #ffedd5; }
+.rd-strip span.l { opacity: .4; filter: grayscale(1); }
+.rd-strip span.now { border-color: #0284c7; box-shadow: 0 0 0 3px #bae6fd; }
+.rd-strip span.now::before { content: "🧒"; position: absolute; top: -19px; font-size: 16px; }
+.rd-strip i { flex: 1; height: 3px; background: #fdba74; }
+.rd-arr { background: #fffbeb; border: 3px solid #fbbf24; border-radius: 16px; padding: 10px 12px; display: flex; flex-direction: column; gap: 7px; }
+.rd-pic { font-size: 52px; text-align: center; line-height: 1.15; }
+.rd-tt { text-align: center; font-weight: bold; font-size: 18px; color: #92400e; }
+.rd-gift { display: flex; align-items: center; gap: 8px; background: #fff; border-radius: 12px; padding: 6px 10px; font-size: 14px; }
+.rd-gift .e { font-size: 30px; }
+.rd-fact { font-size: 13.5px; line-height: 1.7; background: #f0fdf4; border-radius: 12px; padding: 7px 10px; }
+.rd-say { font-size: 13.5px; line-height: 1.7; background: #f0f9ff; border-radius: 12px; padding: 7px 10px; }
+.rd-say button { background: #0284c7; color: #fff; border: 0; border-radius: 10px; padding: 3px 9px; margin-left: 4px; font-size: 15px; }
+.rd-body { gap: 0; }
+.rd-body > .note { margin-bottom: 8px; }
+.rd-spot { display: flex; align-items: center; gap: 10px; padding: 2px 4px; font-size: 15px; cursor: pointer; }
+.rd-spot .c { width: 42px; height: 42px; border-radius: 50%; background: #ffedd5; border: 3px solid #fb923c; display: flex; align-items: center; justify-content: center; font-size: 21px; flex: none; }
+.rd-spot .n { flex: 1; }
+.rd-spot small { color: #64748b; font-size: 12.5px; }
+.rd-spot.now .c { border-color: #0284c7; box-shadow: 0 0 0 4px #bae6fd; }
+.rd-spot.now .n { font-weight: bold; }
+.rd-spot.l { color: #94a3b8; cursor: default; }
+.rd-spot.l .c { background: #f1f5f9; border-color: #cbd5e1; filter: grayscale(1); opacity: .6; }
+.rd-line { width: 3px; height: 10px; background: #fdba74; margin-left: 24px; }
+.rd-line.l { background: #e2e8f0; }
+.rd-open { margin: 6px 0 6px 30px; display: flex; flex-direction: column; gap: 6px; }
+
+</style>
+<style>
+  html, body { height: auto; min-height: 100%; }
+  .wrap { display: flex; gap: 32px; justify-content: center; align-items: flex-start; padding: 20px; flex-wrap: wrap; }
+  .phone { width: 390px; height: min(780px, calc(100vh - 40px)); background: #fffdf7; border-radius: 26px; overflow: hidden; display: flex; flex-direction: column; box-shadow: 0 0 0 9px #111827, 0 10px 30px rgba(0,0,0,.25); position: relative; }
+  .side { width: 380px; display: flex; flex-direction: column; gap: 14px; font-size: 14.5px; line-height: 1.8; }
+  .side h1 { font-size: 20px; margin: 0; }
+  .side .memo { background: #fff; border-radius: 14px; padding: 12px 16px; }
+  .side .memo b { color: #075985; }
+  .side .memo ul { margin: 4px 0; padding-left: 20px; }
+  .side .seg { margin: 4px 0 8px; }
+  @media (max-width: 860px) {
+    .wrap { padding: 0; gap: 0; }
+    .phone { width: 100%; height: 100dvh; border-radius: 0; box-shadow: none; }
+    .side { width: 100%; padding: 16px; }
+  }
+  /* ここから下が「香港の旅」で新しく足す見た目 */
+  .tripin { display: block; width: 100%; text-align: left; background: #ecfdf5; border: 2px solid #6ee7b7; border-radius: 16px; padding: 11px 13px; font-size: 17px; font-weight: bold; color: #065f46; }
+  .tripin small { display: block; font-weight: normal; font-size: 13px; margin-top: 2px; }
+  .chap { font-weight: bold; color: #065f46; font-size: 15px; margin-top: 6px; }
+  .marks { font-size: 12.5px; color: #64748b; white-space: nowrap; }
+  .marks b { color: #16a34a; }
+  .through { background: #ecfdf5; color: #065f46; border: 2px dashed #6ee7b7; border-radius: 14px; padding: 9px; font-weight: bold; font-size: 14.5px; width: 100%; }
+  .turn { text-align: center; font-weight: bold; font-size: 15px; border-radius: 12px; padding: 7px 8px; }
+  .turn.l { background: #ede9fe; color: #5b21b6; border: 2px solid #c4b5fd; }
+  .turn.r { background: #dbeafe; color: #1e40af; border: 2px solid #93c5fd; }
+  .turn.s { background: #ffedd5; color: #9a3412; border: 2px solid #fdba74; }
+  .them.hid { color: #64748b; font-size: 15px; }
+  .panel .choice { font-size: 16.5px; padding: 10px 13px; }
+  .place { background: #fff; border: 3px solid #facc15; border-radius: 16px; padding: 12px; text-align: center; }
+  .showaddr { position: absolute; inset: 0; background: #fff; z-index: 5; display: flex; flex-direction: column; justify-content: center; gap: 18px; padding: 24px; text-align: center; }
+  .showaddr .zh { font-size: 22px; color: #475569; }
+  .showaddr .nm { font-size: 42px; font-weight: bold; line-height: 1.3; }
+  .showaddr .ad { font-size: 27px; font-weight: bold; line-height: 1.5; }
+  .res { background: #fff; border: 2px solid #e2e8f0; border-radius: 14px; padding: 8px 12px; display: flex; align-items: center; gap: 10px; font-size: 15px; }
+  .res span:nth-child(2) { flex: 1; }
+  .tst { position: absolute; left: 16px; right: 16px; bottom: 20px; background: rgba(31,41,55,.94); color: #fff; padding: 11px 14px; border-radius: 14px; font-size: 14px; z-index: 9; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="phone" id="ph"></div>
+  <div class="side">
+    <h1>「香港の旅」の見本</h1>
+    <div class="memo">
+      <b>だれの画面で見る？</b>
+      <div class="seg" id="segWho"><button data-kid="1">お子さん</button><button data-kid="0">おとな</button></div>
+      <b>🎤 を押したときの結果</b>
+      <div class="seg" id="segOk"><button data-ok="1">言えた</button><button data-ok="0">言えなかった</button></div>
+      この2つは見本のための切りかえで、本物の画面には出ません。
+    </div>
+    <div class="memo">
+      <b>見てほしい所</b>
+      <ul>
+        <li>ホームの緑の「✈ 香港の旅」が新しい入口です。ほかは今のままです。</li>
+        <li><b>👂 聞く番</b>は、英語の文字を隠します。意味を選ぶと文字が出ます。</li>
+        <li><b>💬 返事の番</b>は、今の「やりとり」と同じ動きです。</li>
+        <li><b>🔄 役を交代</b>では、係員や運転手さんの言葉を自分で言います。</li>
+        <li><b>▶ 通しで話す</b>では、途中で採点を出さず、最後にまとめて見せます。</li>
+        <li>聞き取れないときは「Sorry? と聞き返す」。相手が別の言い方で、ゆっくり言い直します。</li>
+      </ul>
+    </div>
+    <div class="memo">
+      <b>見本なので本物と違う所</b>
+      <ul>
+        <li>声はこのブラウザの声です。本物は今と同じ Azure の声になります。</li>
+        <li>マイクは使いません。🎤 を押すと、話したことにして進みます。</li>
+        <li>ホテル名・日数・荷物の数・金額は仮の物です。本物は設定に入れた予定を使います。</li>
+        <li>開けるのは「入国審査」と「タクシー」だけです。</li>
+      </ul>
+    </div>
+  </div>
+</div>
+<script>
+'use strict';
+const MUTE = /[?&]mute/.test(location.search);
+// 相手の言葉 en は2通り（毎回どちらかになる）。wrong は選ぶ所のまちがいの答え。kid / ad は返事（[英語, 日本語]）。
+// sw：お子さんが「役を交代」で言う短いセリフ。only:'ad' はおとなだけ
+const SC = {
+  imm: { icon: '🛂', title: '入国審査', face: '👮', who: '係員', v: 0,
+    set: '飛行機をおりて、係の人にパスポートを見せる所です。聞かれることは、だいたい決まっています。',
+    lines: [
+      { en: ['Hello. Passport, please.', 'Hi. Can I see your passport?'], ja: 'パスポートを見せてください', wrong: ['荷物を見せてください', '名前を書いてください'], kid: ['Here you go.', 'はい、どうぞ'], ad: ['Here you go.', 'はい、どうぞ'], sw: 1 },
+      { en: ['How long are you staying?', 'How long will you be here?'], ja: '何日いますか？', wrong: ['何人で来ましたか？', 'どこに泊まりますか？'], kid: ['Four days.', '4日です'], ad: ["We're here for four days.", '4日間います'], sw: 1 },
+      { en: ['Are you here on vacation?', 'Are you here on holiday?'], ja: '旅行で来ましたか？', wrong: ['日本から来ましたか？', '香港は初めてですか？'], kid: ['Yes.', 'はい'], ad: ["Yes, we're on vacation.", 'はい、旅行です'] },
+      { en: ['Okay. Enjoy your stay!', 'All good. Have a nice trip!'], ja: '楽しんでくださいね', wrong: ['もう一度並んでください', 'あちらで待ってください'], kid: ['Thanks!', 'ありがとう'], ad: ['Thanks!', 'ありがとう'], sw: 1 },
+    ] },
+  taxi: { icon: '🚕', title: 'タクシー', face: '👨‍✈️', who: '運転手さん', v: 1, addr: true,
+    set: '空港からホテルまで乗ります。英語があまり通じない運転手さんもいるので、ホテルの住所を見せながら言いましょう。',
+    lines: [
+      { en: ['Hi! Where to?', 'Hello! Where are you going?'], ja: 'どこまで行きますか？', wrong: ['何人乗りますか？', 'どこから来ましたか？'], kid: ['This hotel, please.', 'このホテルまでお願いします'], ad: ['To this hotel, please.', 'このホテルまでお願いします'], sw: 1, addr: 1 },
+      { en: ['Any bags?', 'Do you have any bags?'], ja: '荷物はありますか？', wrong: ['急いでいますか？', '寒くないですか？'], kid: ['Two bags.', '2つあります'], ad: ['Yes, two bags.', 'はい、2つあります'], sw: 1 },
+      { en: ['Seat belts, please.', 'Please put on your seat belt.'], ja: 'シートベルトをしてください', wrong: ['ドアを閉めてください', 'ここで降りてください'], kid: ['Okay.', 'わかりました'], ad: ['Okay.', 'わかりました'], sw: 1 },
+      { en: ['Here we are.', "Okay, we're here."], ja: '着きましたよ', wrong: ['道が混んでいます', 'もうすぐ着きます'], kid: ['Thank you.', 'ありがとう'], ad: ['How much is it?', 'いくらですか？'], sw: 1 },
+      { only: 'ad', en: ['Three hundred and fifty dollars.', "It's three hundred and fifty."], ja: '350ドルです', wrong: ['315ドルです', '530ドルです'], kid: null, ad: ['Here you go.', 'はい、どうぞ'] },
+    ] },
+};
+const CHAPS = [
+  { t: '1章　香港に到着', s: [['imm'], ['taxi'], ['🏨', 'ホテルにチェックイン']] },
+  { t: '2章　町へ出かける', s: [['🚪', 'ホテルを出る'], ['🛍', '買い物'], ['🍜', '食事'], ['🎡', '観光'], ['🌙', 'ホテルへ帰る']] },
+  { t: '3章　日本へ帰る', s: [['🧳', 'チェックアウト'], ['🚕', 'タクシーで空港へ'], ['🎫', '搭乗手続き'], ['✈️', '保安検査・飛行機に乗る']] },
+  { t: '困ったとき', s: [['🆘', '迷子・忘れ物・体調']] },
+];
+let kid = true, ok = true, V = { n: 'home' }, R = null, timer = 0;
+const done = {};   // done['imm'] = {talk, swap}
+const $ = (s) => document.querySelector(s), ph = $('#ph');
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const shuffle = (a) => a.map((x) => [Math.random(), x]).sort((x, y) => x[0] - y[0]).map((x) => x[1]);
+const bar = (t, l = '', r = '') => `<div class="bar">${l}<div class="t">${t}</div>${r}</div>`;
+const later = (f, ms) => { clearTimeout(timer); timer = setTimeout(f, ms); };
+function say(text, who, slow, end) {
+  const sy = window.speechSynthesis;
+  if (sy) sy.cancel();
+  if (MUTE || !sy) { if (end) later(end, 700); return; }
+  const u = new SpeechSynthesisUtterance(text), en = sy.getVoices().filter((v) => /^en/i.test(v.lang));
+  const hk = en.filter((v) => /HK/i.test(v.lang)), us = en.filter((v) => /US/i.test(v.lang));
+  const list = who === 'them' ? hk.concat(us, en) : us.concat(en);
+  if (list.length) u.voice = list[who === 'them' ? (R ? sc().v : 0) % list.length : 0];
+  u.lang = u.voice ? u.voice.lang : 'en-US'; u.rate = slow ? 0.6 : 0.9;
+  sy.speak(u);
+  if (end) later(end, 900 + text.length * 75);   // 終わりの知らせが来ないブラウザもあるので、長さで見当を付ける
+}
+function hush() { clearTimeout(timer); if (window.speechSynthesis) speechSynthesis.cancel(); }
+function toast(t) { const d = document.createElement('div'); d.className = 'tst'; d.textContent = t; ph.appendChild(d); setTimeout(() => d.remove(), 2200); }
+
+// ── 練習の進み ──
+const sc = () => SC[R.list[R.s]];
+const linesOf = (id) => SC[id].lines.filter((l) => !l.only || !kid);
+const cur = () => linesOf(R.list[R.s])[R.i];
+const reply = (l) => (kid ? l.kid : l.ad);
+function start(list, mode) { hush(); R = { list, mode, s: 0, i: 0, chat: [], log: [] }; V = { n: 'run' }; arrive(); }
+function arrive() {
+  const l = cur();
+  R.var = R.mode === 'swap' ? 0 : Math.floor(Math.random() * 2);
+  R.opts = shuffle([l.ja].concat(l.wrong)); R.wrong = []; R.got = false; R.asked = false; R.showEn = false;
+  R.hint = 0; R.ans = false; R.mic = ''; R.res = null; R.turn = 'l';
+  if (R.mode === 'swap') {
+    if (kid && !l.sw) {   // お子さんには長いセリフ：ソフトが言う
+      R.turn = 'auto'; R.chat.push({ w: 'them', en: l.en[0], ja: l.ja }); draw(); say(l.en[0], 'them', 0, swapSay); return;
+    }
+    R.turn = 's'; draw(); return;
+  }
+  draw(); say(l.en[R.var], 'them', 0, R.mode === 'through' ? () => { R.turn = 'r'; draw(); } : null);
+}
+function step() {
+  hush();
+  if (R.i + 1 < linesOf(R.list[R.s]).length) { R.i++; arrive(); return; }
+  const id = R.list[R.s]; done[id] = done[id] || {};
+  if (R.mode === 'swap') done[id].swap = 1; else done[id].talk = 1;
+  if (R.s + 1 < R.list.length) { R.s++; R.i = 0; R.chat = []; arrive(); return; }
+  V = { n: 'end' }; draw();
+}
+// 🎤：ピッ → どうぞ → 採点（見せかけ）
+function mic(after) {
+  if (R.mic) return;
+  hush(); R.mic = 'go'; draw();
+  later(() => { R.mic = 'wait'; draw(); later(() => { R.mic = ''; after(); }, 600); }, 1500);
+}
+function micDone() {
+  const l = cur();
+  if (R.turn === 's') { R.res = ok ? 'ok' : 'ng'; draw(); return; }
+  if (R.mode === 'through') {
+    const r = reply(l); R.log.push([r[0], r[1], ok]);
+    R.chat.push({ w: 'them', en: l.en[R.var], ja: l.ja }, { w: 'me', en: r[0], ja: r[1] }); step(); return;
+  }
+  R.res = ok ? 'ok' : 'ng'; draw();
+}
+function next() {   // 返事・役の交代の「次へ」
+  const l = cur(), r = reply(l);
+  hush(); R.mic = '';
+  if (R.turn === 's') { R.log.push([l.en[0], l.ja, R.res === 'ok']); R.chat.push({ w: 'me', en: l.en[0], ja: l.ja }); swapSay(); return; }
+  if (R.mode === 'through') R.chat.push({ w: 'them', en: l.en[R.var], ja: l.ja });
+  R.log.push([r[0], r[1], R.res === 'ok']); R.chat.push({ w: 'me', en: r[0], ja: r[1] }); step();
+}
+function swapSay() { const r = reply(cur()); R.turn = 'auto'; R.chat.push({ w: 'them', en: r[0], ja: r[1], tr: 1 }); draw(); say(r[0], 'them', 0, step); }
+
+// ── 画面 ──
+function homeV() {
+  const steps = [['🛍', 'お店で', '✅ 5/5'], ['💬', 'やりとり：お店', '✅'], ['🛂', '旅の言葉：入国審査', '1/3', 1, 1], ['🚕', '旅の言葉：タクシー', '🔒', 0, 1]];
+  return bar(`${kid ? '🐼' : '🙂'} ○○さん、こんにちは！`, '<button data-a="no">交代</button>') + `<div class="body">
+    <div class="stat"><div>✈ 香港まで<b>100日</b></div><div>🔥 続けて<b>3日</b></div><div>⭐ 星<b>152½</b></div></div>
+    ${kid ? '<div class="rd-card"><b>🎲 香港めぐり</b>　いま：エアポート・エクスプレス<small>（すごろくは今のまま）</small></div>' : ''}
+    <button class="btn main" data-a="no">▶ 今日の練習<small>おさらい 5・新しい言葉 4（旅の言葉も出ます）</small></button>
+    <button class="tripin" data-a="trip">✈ 香港の旅<small>到着から帰りの飛行機まで、順番に話す練習</small></button>
+    <div class="lbl">🗺 香港への道</div>
+    <div class="map">${steps.map((x) => `<button class="st ${x[3] ? 'now' : ''} ${x[2] === '🔒' ? 'lock' : ''}" data-a="no"><span class="e">${x[0]}</span><span class="n">${x[1]}${x[4] ? ' <small style="color:#16a34a">新しく増える</small>' : ''}</span><small>${x[2]}</small></button>`).join('')}</div>
+    <div class="row"><button class="btn yellow" data-a="no">🧳 旅行で使う</button><button class="btn sub" data-a="no">🎧 聞くだけ</button></div></div>`;
+}
+function tripV() {
+  return bar('✈ 香港の旅', '<button data-a="home">＜</button>') + `<div class="body">
+    <div class="note">どの場面からでも始められるよ。</div>
+    ${CHAPS.map((c, ci) => `<div class="chap">${c.t}</div><div class="map">${c.s.map((s) => {
+      const o = SC[s[0]], d = done[s[0]] || {};
+      return o ? `<button class="st now" data-sc="${s[0]}"><span class="e">${o.icon}</span><span class="n">${o.title}</span><span class="marks">${d.talk ? '<b>💬✅</b>' : '💬―'}　${d.swap ? '<b>🔄✅</b>' : '🔄―'}</span></button>`
+        : `<button class="st" data-a="no"><span class="e">${s[0]}</span><span class="n">${s[1]}</span></button>`;
+    }).join('')}</div>${ci < 3 ? `<button class="through" data-a="${ci ? 'no' : 'through'}">▶ ${c.t.slice(0, 2)}を通しで話す</button>` : ''}`).join('')}</div>`;
+}
+function sceneV() {
+  const o = SC[V.id];
+  return bar(`${o.icon} ${o.title}`, '<button data-a="trip">＜</button>') + `<div class="body">
+    <div class="pic">${o.icon}</div>
+    <div class="tip">💡 ${o.set}</div>
+    ${o.addr ? '<button class="btn yellow" data-a="addr">📍 運転手さんに見せる画面</button>' : ''}
+    <div class="spacer"></div>
+    <button class="btn main" data-a="talk">💬 話してみる<small>${o.who}の英語を聞いて、返事をする</small></button>
+    <button class="btn sub" data-a="swap">🔄 役を交代<small>自分が${o.who}になって、話しかける</small></button></div>`;
+}
+const micB = (t) => `<button class="mic ${R.mic === 'go' ? 'on go' : ''}" data-a="mic">🎤</button><div class="note">${R.mic === 'go' ? '🔴 どうぞ' : R.mic === 'wait' ? '採点しているよ…' : t}</div>`;
+const mask = (en) => en.replace(/[A-Za-z']+/g, (w) => w[0] + '_'.repeat(w.length - 1));
+const stars = (n) => `<div class="stars">${[1, 2, 3, 4, 5].map((i) => `<span class="sr"><span class="bg">⭐</span><span class="fg" style="width:${n >= i ? 100 : n > i - 1 ? 50 : 0}%">⭐</span></span>`).join('')}</div>`;
+function resultB(en) {
+  const good = R.res === 'ok', w = en.split(' ');
+  return `<div class="words">${w.map((x, i) => `<span class="w ${good || i < w.length - 1 ? 'ok' : 'ng'}">${esc(x)}</span>`).join(' ')}</div>${stars(good ? 4.5 : 2)}
+    <div class="praise ${good ? '' : 'oshii'}">${good ? 'すごい！ 伝わったよ' : 'おしい！'}</div>
+    <div class="bub"><span class="f">🦉</span><span>（ここに、今と同じ発音の説明が1つ出ます）</span></div>
+    ${micB(good ? 'もう一回言うときは、🎤を押してね' : '🎤を押すと、もう一度聞くよ')}
+    ${good ? '<button class="btn green" data-act="next" data-a="next">⭕ 合格！ 次へ ▶</button>' : '<button class="btn sub" data-act="next" data-a="next">次へ ▶</button>'}`;
+}
+function runV() {
+  const o = sc(), l = cur(), r = reply(l), n = linesOf(R.list[R.s]).length;
+  const tools = '<div class="tools"><button data-a="again">🔁 もう一度</button><button data-a="slow">🐢 ゆっくり</button></div>';
+  const bub = (m) => `<div class="${m.w}">${m.w === 'them' ? `<span class="face">${m.tr ? '🧑' : o.face}</span>` : ''}${esc(m.en)}<i>${esc(m.ja)}</i></div>`;
+  let chat = R.chat.map(bub).join(''), p = '';
+  if (R.turn === 'l' || R.turn === 'r') {
+    const open = R.got && R.mode !== 'through';
+    if (R.asked) chat += '<div class="me">Sorry?<i>もう一回言って？</i></div>';
+    chat += open ? bub({ w: 'them', en: l.en[R.var], ja: l.ja }) : `<div class="them hid"><span class="face">${o.face}</span>🔊 ……（よく聞いてね）</div>`;
+  }
+  if (R.turn === 'l' && R.mode === 'through') p = '<div class="turn l">👂 聞く番</div><div class="note">相手が話しているよ…</div>';
+  else if (R.turn === 'l') {
+    p = `<div class="turn l">👂 聞く番：何と言われたかな？</div>${tools}
+      <div class="choices">${R.opts.map((x, i) => `<button class="choice ${R.got && x === l.ja ? 'right' : R.wrong.includes(x) ? 'wrong' : ''}" data-pick="${i}" ${R.got ? 'disabled' : ''}>${esc(x)}</button>`).join('')}</div>
+      ${R.got ? '<div class="praise">せいかい！ ⭐</div><button class="btn green" data-act="next" data-a="toReply">返事をする ▶</button>'
+        : `${R.wrong.length ? '<div class="note">ざんねん。もう一度聞いてみよう。</div>' : ''}
+          ${R.mic ? micB('') : '<button class="btn sub" data-a="sorry">🎤 「Sorry?」と聞き返す<small>相手が、別の言い方でゆっくり言い直すよ</small></button>'}`}`;
+  } else if (R.turn === 'r') {
+    const ad = l.addr ? '<button class="btn yellow" data-a="addr">📍 運転手さんに見せる画面</button>' : '';
+    if (R.res && !R.mic) p = `<div class="turn r">💬 返事の番</div>${resultB(r[0])}`;
+    else if (R.mode === 'through') p = `<div class="turn r">💬 返事の番</div>${tools}${ad}${R.hint ? `<div class="ja">「${esc(r[1])}」</div>` : '<button class="link" data-a="hint">何と言えばいい？</button>'}${micB('🎤を押して返事をしてね')}<button class="btn sub" data-act="next" data-a="next">次へ ▶</button>`;
+    else p = `<div class="turn r">💬 返事の番</div><div class="ja">「${esc(r[1])}」は<br>英語で何て言う？</div>
+      ${R.ans ? `<div class="en">${esc(r[0])}</div>` : R.hint ? `<div class="hintbox">${esc(mask(r[0]))}</div>` : ''}
+      <div class="row">${R.hint || R.ans ? '' : '<button class="btn sub" data-a="hint">💡 ヒント</button>'}<button class="btn sub" data-a="ans">🔊 答えを聞く</button></div>${ad}
+      ${micB('思い出せたら、🎤を押して言ってね')}<button class="btn sub" data-act="next" data-a="next">次へ ▶</button>`;
+  } else if (R.turn === 's') {
+    p = `<div class="turn s">🔄 あなたが${o.who}：話しかけよう</div>` + (R.res && !R.mic ? resultB(l.en[0])
+      : `<div class="ja">${esc(l.ja)}</div><div class="en">${esc(l.en[0])}</div>
+        <div class="row"><button class="btn sub" data-a="again">🔊 聞く</button><button class="btn sub" data-a="slow">🐢 ゆっくり</button></div>
+        ${micB('言えそうなら、🎤を押して言ってね')}<button class="btn sub" data-act="next" data-a="next">次へ ▶</button>`);
+  } else p = '<div class="note">相手が話しているよ…</div>';
+  const mt = { talk: '💬 話してみる', swap: '🔄 役を交代', through: '▶ 通しで話す' }[R.mode];
+  return bar(mt, '<button data-a="quit">✕</button>', `<small>${R.i + 1} / ${n}</small>`)
+    + `<div class="prog"><i style="width:${Math.round(100 * R.i / n)}%"></i></div>
+    <div class="body talk"><div class="talkt">${o.icon} ${o.title}</div><div class="chat">${chat}</div><div class="spacer"></div><div class="panel">${p}</div></div>`;
+}
+function endV() {
+  const g = R.log.filter((x) => x[2]).length, one = R.list.length === 1, id = R.list[0], sw = R.mode === 'swap';
+  return bar(one ? `${SC[id].icon} ${SC[id].title} おわり` : '1章を通しで おわり') + `<div class="body">
+    <div class="pic">${one ? SC[id].icon : '🎉'}</div><div class="praise">${one ? '最後まで話せたね！' : 'ホテルの前まで来られたね！'}</div>
+    <div class="note">言えた言葉　${g} / ${R.log.length}</div>
+    ${R.log.map((x) => `<div class="res"><span>${x[2] ? '⭕' : '🔁'}</span><span><b>${esc(x[0])}</b><br><small class="small">${esc(x[1])}</small></span></div>`).join('')}
+    ${g < R.log.length ? '<div class="tip">🔁 の言葉は、明日の「今日の練習」でもう一度出るよ。</div>' : ''}
+    <div class="spacer"></div>
+    ${one && !sw ? '<button class="btn main" data-a="swap">🔄 次は、役を交代してみよう</button>' : ''}
+    <button class="btn ${one && !sw ? 'sub' : 'main'}" data-a="trip">香港の旅へもどる</button></div>`;
+}
+const addrV = () => `<div class="showaddr" data-a="addrOff"><div class="zh">請去這間酒店，唔該。</div><div class="nm">○○酒店</div><div class="ad">九龍 ○○道 123 號</div>
+  <div class="note">（このホテルまでお願いします）<br>ホテル名と住所は、設定に入れた物が出ます。<br>押すと戻ります。</div></div>`;
+function draw() {
+  ph.innerHTML = { home: homeV, trip: tripV, scene: sceneV, run: runV, end: endV }[V.n]() + (V.addr ? addrV() : '');
+  const t = ph.querySelector('.body.talk'); if (t) t.scrollTop = t.scrollHeight;
+  document.querySelectorAll('[data-kid]').forEach((b) => b.classList.toggle('on', (b.dataset.kid === '1') === kid));
+  document.querySelectorAll('[data-ok]').forEach((b) => b.classList.toggle('on', (b.dataset.ok === '1') === ok));
+}
+const ACT = {
+  no: () => toast('見本では、ここは動きません。「✈ 香港の旅」を押してね。'),
+  home: () => { V = { n: 'home' }; draw(); }, trip: () => { V = { n: 'trip' }; draw(); },
+  quit: () => { hush(); V = { n: 'trip' }; draw(); },
+  addr: () => { V.addr = 1; draw(); }, addrOff: () => { V.addr = 0; draw(); },
+  talk: () => start([V.id || R.list[0]], 'talk'), swap: () => start([V.id || R.list[0]], 'swap'), through: () => start(['imm', 'taxi'], 'through'),
+  again: () => { if (!R.mic) say(cur().en[R.var], 'them'); }, slow: () => { if (!R.mic) say(cur().en[R.var], 'them', 1); },
+  sorry: () => mic(() => { R.asked = true; R.var = 1 - R.var; draw(); say(cur().en[R.var], 'them', 1); }),
+  toReply: () => { hush(); R.turn = 'r'; draw(); },
+  hint: () => { R.hint = 1; draw(); }, ans: () => { if (R.mic) return; R.ans = true; draw(); say(reply(cur())[0], 'me'); },
+  mic: () => mic(micDone), next,
+};
+ph.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-a],[data-pick],[data-sc]'); if (!b) return;
+  if (b.dataset.sc) { V = { n: 'scene', id: b.dataset.sc }; draw(); return; }
+  if (b.dataset.pick != null) {
+    if (R.mic) return;
+    const x = R.opts[+b.dataset.pick];
+    if (x === cur().ja) { hush(); R.got = true; } else if (!R.wrong.includes(x)) R.wrong.push(x);
+    draw(); return;
+  }
+  ACT[b.dataset.a]();
+});
+document.querySelector('.side').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.kid) { hush(); kid = b.dataset.kid === '1'; V = { n: 'home' }; R = null; draw(); }
+  if (b.dataset.ok) { ok = b.dataset.ok === '1'; draw(); }
+});
+draw();
+</script>
+</body>
+</html>

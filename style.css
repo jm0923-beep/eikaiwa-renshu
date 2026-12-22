@@ -218,3 +218,24 @@ textarea { height: 80px; resize: vertical; }
 .rd-line { width: 3px; height: 10px; background: #fdba74; margin-left: 24px; }
 .rd-line.l { background: #e2e8f0; }
 .rd-open { margin: 6px 0 6px 30px; display: flex; flex-direction: column; gap: 6px; }
+
+/* 香港の旅（版31） */
+.tripin { display: block; width: 100%; text-align: left; background: #ecfdf5; border: 2px solid #6ee7b7; border-radius: 16px; padding: 11px 13px; font-size: 17px; font-weight: bold; color: #065f46; }
+.tripin small { display: block; font-weight: normal; font-size: 13px; margin-top: 2px; }
+.chap { font-weight: bold; color: #065f46; font-size: 15px; margin-top: 6px; }
+.marks { font-size: 12.5px; color: #64748b; white-space: nowrap; }
+.through { background: #ecfdf5; color: #065f46; border: 2px dashed #6ee7b7; border-radius: 14px; padding: 9px; font-weight: bold; font-size: 14.5px; width: 100%; }
+.soon { background: #f8fafc; color: #64748b; border-radius: 14px; padding: 9px 12px; font-size: 13.5px; line-height: 1.6; }
+.kind.rep { background: #dbeafe; color: #1e40af; border: 2px solid #93c5fd; }
+.kind.swp { background: #ffedd5; color: #9a3412; border: 2px solid #fdba74; }
+.them.hid { color: #64748b; font-size: 15px; }
+.panel .choice { font-size: 16.5px; padding: 10px 13px; }
+.panel .pic.sm:empty { display: none; }
+.showaddr { position: fixed; inset: 0; max-width: 480px; margin: 0 auto; background: #fff; z-index: 10; display: flex; flex-direction: column; justify-content: center; gap: 24px; padding: 24px; text-align: center; }
+.showaddr [lang] { font-family: "PingFang HK", "Microsoft JhengHei", sans-serif; display: flex; flex-direction: column; gap: 18px; }
+.showaddr .zh { font-size: 23px; color: #475569; }
+.showaddr .nm { font-size: 42px; font-weight: bold; line-height: 1.3; }
+.showaddr .ad { font-size: 28px; font-weight: bold; line-height: 1.5; }
+.res { background: #fff; border: 2px solid #e2e8f0; border-radius: 14px; padding: 8px 12px; display: flex; align-items: center; gap: 10px; font-size: 16px; }
+.res span:nth-child(2) { flex: 1; }
+.res small { display: block; color: #64748b; font-size: 13px; }
