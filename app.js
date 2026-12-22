@@ -7,7 +7,7 @@
 
 const DEMO = /[?&]demo\b/.test(location.search);   // 確認用：キーなしで流れだけ動かす（点数はでたらめ）
 const STORE = DEMO ? 'eikaiwa.demo' : 'eikaiwa.v2';   // 試しモードのでたらめな点が、本物の記録に混ざらないように分ける（版29）
-const VERSION = '36（12/22）';   // 直したら index.html の ?v=（3つ）と sw.js の CACHE と一緒に上げる
+const VERSION = '37（12/22）';   // 直したら index.html の ?v=（3つ）と sw.js の CACHE と一緒に上げる
 
 // ───────── 小さな道具 ─────────
 const $ = (q) => document.querySelector(q);
@@ -930,6 +930,7 @@ function stepBtn(p, i) {
   const cnt = isTalk(st) ? (done ? '✅' : '') : (() => { const cs = stepCards(p, st); const k = cs.filter((c) => p.cards[c.id]).length; return `${done ? '✅ ' : ''}${k}/${cs.length}`; })();
   return `<button class="st ${i === currentStepIndex(p) ? 'now' : ''} ${open ? '' : 'lock'}" data-step="${i}"><span class="e">${st.icon}</span><span class="n">${esc(st.title)}</span><small>${open ? cnt : '🔒'}</small></button>`;
 }
+// 始めるボタンの名前は、下のタブと同じにする（12/22 ユーザー「もっと練習する」では分かりにくい・版37。香港の旅の go2 も同じ）
 function homeView() {
   const p = me(), t = today(), q = buildToday(p);
   const rv = q.filter((x) => x.type === 'review').length, nw = q.filter((x) => x.type === 'new').length, tk = q.filter((x) => x.type === 'talk').length;
@@ -941,7 +942,7 @@ function homeView() {
     <div class="mini">${departText()}<span>🔥 続けて<b>${streak(p)}日</b></span><span>⭐<b>${starNum(p.stars)}</b></span></div>
     ${p.kid ? (V.arr && V.arr.length ? arrBox(p, V.arr) : '') + roadCard(p) : ''}
     ${doneToday ? `<div class="done">✅ 今日の練習はできたよ！（⭐ ${starNum(p.days[t].stars)}）</div>` : ''}
-    <button class="btn main" data-act="today">▶ ${doneToday ? 'もっと練習する' : '今日の練習'}<small>${sub}</small></button>
+    <button class="btn main" data-act="today">▶ 言葉の練習<small>${sub}</small></button>
     <div class="lbl">いま進めている言葉</div>
     <div class="map">${cur < COURSE.length ? stepBtn(p, cur) : '<div class="note">ここまで全部できたよ！ 次の言葉は、これから増えます。</div>'}
       <button class="fold" data-act="popMap">言葉のステップを全部見る（${COURSE.filter((st) => stepDone(p, st)).length}/${COURSE.length}）▾</button></div>
@@ -1280,7 +1281,7 @@ function tourView() {
   const nc = TOUR.chapters.find((c) => c.scenes && n(c) < c.scenes.length), nx = nc && nc.scenes.find((sid) => !d[sid + '.talk']);
   return bar('✈ 香港の旅', whoName(p), backBtn('who', '交代'), 'tr') + `<div class="body">
     <div class="note">到着から帰りの飛行機まで、場面ごとに会話する練習</div>
-    ${nx ? `<button class="btn go2" data-tour="${nx}">▶ ${Object.keys(d).length ? 'つづきから' : 'はじめから'}<small>${esc(nc.title.split('　')[0])}　${TOUR.scenes[nx].icon} ${esc(TOUR.scenes[nx].title)}</small></button>`
+    ${nx ? `<button class="btn go2" data-tour="${nx}">▶ 香港の旅<small>${Object.keys(d).length ? 'つづき' : 'はじめ'}から：${esc(nc.title.split('　')[0])}　${TOUR.scenes[nx].icon} ${esc(TOUR.scenes[nx].title)}</small></button>`
       : '<div class="done">✅ 全部の場面で話せたよ！ 好きな場面をもう一度やってみよう</div>'}
     <div class="lbl">場面を選ぶ（どこからでもできるよ）</div>
     ${TOUR.chapters.map((c) => {
