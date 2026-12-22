@@ -1,4 +1,4 @@
-// 練習の中身（香港への道）。上から順に1ステップずつ進む。
+// 練習の中身（言葉の練習のステップ）。上から順に1ステップずつ進む。
 // ひとこと・短い文のステップ：cards に1枚ずつ。
 //   id（重ならない名前。記録はこの名前で残るので、あとから変えない）, pic（絵文字）, ja（日本語）, en（英語）,
 //   kana（読み方の手がかり。「読み方」を押したときだけ出る）,
@@ -155,7 +155,7 @@ window.COURSE = [
     ['m', 'bye'],
   ] },
   // ここから「香港の旅」（下の TOUR）の返事に使う言葉。返事の多くは上のカードをそのまま使う（版31）
-  { id: 'tour1', icon: '🛬', title: '旅の言葉：香港に到着', cards: [
+  { id: 'tour1', icon: '🛬', title: '香港に到着の言葉', cards: [
     { id: 'tdays', who: 'kid', pic: '📅', ja: '{d}日です', en: '{D} days.', kana: '{dk} デイズ', acc: '{dk} [デイ]ズ',
       tip: '「何日いるの？」と聞かれたら、日数だけで答えられます。2日より多いときは、days と s を付けます。' },
     { id: 'tdaysad', who: 'ad', pic: '📅', ja: '{d}日間います', en: "We're here for {dw} days.", kana: 'ウィア ヒア フォー {dk} デイズ', acc: 'ウィア ヒア フォー {dk} [デイ]ズ',
@@ -176,7 +176,7 @@ window.COURSE = [
       tip: 'Sure. は「もちろん」。頼まれたことに気持ちよく応じる、ふだんの言い方です。' },
   ] },
   // 2章「町へ出かける」の言葉（版32）
-  { id: 'tour2', icon: '🚪', title: '旅の言葉：町へ出かける', cards: [
+  { id: 'tour2', icon: '🚪', title: '町で使う言葉', cards: [
     { id: 'tstation', who: 'kid', pic: '🚉', ja: '駅はどこですか？', en: "Where's the station?", kana: 'ウェアズ ザ ステイション', acc: 'ウェアズ ザ ス[テイ]ション',
       tip: "Where's 〜? で「〜はどこ？」。station は「テイ」を強く言います。" },
     { id: 'tstationad', who: 'ad', pic: '🚉', ja: '駅へは、どう行けばいいですか？', en: 'How do we get to the station?', kana: 'ハウ ドゥ ウィー ゲットゥ ザ ステイション', acc: 'ハウ ドゥ ウィー ゲットゥ ザ ス[テイ]ション',
@@ -202,7 +202,7 @@ window.COURSE = [
     { id: 'tbill', who: 'ad', pic: '🧾', ja: 'お会計だけお願いします', en: 'Just the bill, please.', kana: 'ジャスト ザ ビル プリーズ', acc: 'ジャスト ザ [ビ]ル、プリーズ',
       tip: '「ほかには？」と聞かれて、もう食べ終わったときに。香港では「お会計」を bill と言います。' },
   ] },
-  { id: 'tour2b', icon: '🌙', title: '旅の言葉：観光と夜のホテル', cards: [
+  { id: 'tour2b', icon: '🌙', title: '観光と夜のホテルの言葉', cards: [
     { id: 'tadults', who: 'ad', pic: '🎫', ja: '大人2人、子ども1人お願いします', en: 'Two adults and one child, please.', kana: 'トゥー アダルツ アンド ワン チャイルド プリーズ', acc: 'トゥー アダルツ アンド ワン [チャイ]ルド、プリーズ',
       tip: '切符売り場での決まった言い方です。子どもが2人なら two children と言います。' },
     { id: 'treturn', pic: '🔁', ja: '往復でお願いします', en: 'Return, please.', kana: 'リターン プリーズ', acc: 'リ[ターン]、プリーズ',
@@ -223,7 +223,7 @@ window.COURSE = [
       tip: '夜、別れるときに。Good はとても軽く、「ナイ」を強く言います。' },
   ] },
   // 3章「日本へ帰る」の言葉（版33）
-  { id: 'tour3', icon: '🧳', title: '旅の言葉：ホテルから空港へ', cards: [
+  { id: 'tour3', icon: '🧳', title: 'ホテルから空港までの言葉', cards: [
     { id: 'ttime', pic: '😄', ja: 'とても楽しかったです！', en: 'We had a great time!', kana: 'ウィー ハダ グレイト タイム', acc: 'ウィー ハダ グレイト [タ]イム',
       tip: '「滞在はどうでしたか？」と聞かれたときの、ふだんの言い方です。had a はつなげて「ハダ」。' },
     { id: 'tnothing', who: 'ad', pic: '🙅', ja: 'いいえ、何もありません', en: 'No, nothing.', kana: 'ノウ ナッスィング', acc: 'ノウ、[ナッ]スィング',
@@ -243,7 +243,7 @@ window.COURSE = [
     { id: 'tkeep', who: 'ad', pic: '💵', ja: 'おつりは取っておいてください', en: 'Keep the change.', kana: 'キープ ザ チェインジ', acc: 'キープ ザ [チェイン]ジ',
       tip: '少し多めに渡して、おつりはいらないときに。change は「おつり・小銭」のことです。' },
   ] },
-  { id: 'tour3b', icon: '✈️', title: '旅の言葉：空港と飛行機', cards: [
+  { id: 'tour3b', icon: '✈️', title: '空港と飛行機の言葉', cards: [
     { id: 'tjapan', pic: '🗾', ja: '日本までです', en: 'To Japan.', kana: 'トゥ ジャパン', acc: 'トゥ ジャ[パン]',
       tip: '「どこまで行きますか？」と聞かれたら、to ＋行き先。to は軽く、「パン」を強く言います。' },
     { id: 'tcheckbags', who: 'ad', pic: '🧳', ja: '（預けるのは）{b}つだけです', en: 'Just {bw}, please.', kana: 'ジャスト {bk} プリーズ', acc: 'ジャスト {ba}、プリーズ',
@@ -264,7 +264,7 @@ window.COURSE = [
       tip: 'Can I have 〜? で「〜をもらえますか？」。Can I は「キャナイ」、have a は「ハヴァ」とつなげます。' },
   ] },
   // 「困ったとき」の言葉（版34）
-  { id: 'tour4', icon: '🧭', title: '旅の言葉：迷子と忘れ物', cards: [
+  { id: 'tour4', icon: '🧭', title: '迷子と忘れ物の言葉', cards: [
     { id: 'tfamily', who: 'kid', pic: '👨‍👩‍👦', ja: '家族と来ました', en: 'With my family.', kana: 'ウィズ マイ ファミリー', acc: 'ウィズ マイ [ファ]ミリー', trip: 'help',
       tip: '「誰と来たの？」と聞かれたら、with（〜と一緒に）＋人。family の f は、上の歯を下の唇に軽く当てます。' },
     { id: 'tmychild', who: 'ad', pic: '😰', ja: '子どもが見つかりません', en: "I can't find my child.", kana: 'アイ キャント ファインド マイ チャイルド', acc: 'アイ [キャン]ト ファインド マイ チャイルド', trip: 'help',
@@ -296,7 +296,7 @@ window.COURSE = [
     { id: 'tmine', pic: '🙌', ja: 'はい、それは私のです！', en: "Yes, that's mine!", kana: 'イェス ザッツ マイン', acc: 'イェス、ザッツ [マ]イン', trip: 'help',
       tip: 'mine は「私の物」。何のことか分かっているときは、my bag と言わなくても mine だけで伝わります。' },
   ] },
-  { id: 'tour4b', icon: '💊', title: '旅の言葉：具合が悪いとき', cards: [
+  { id: 'tour4b', icon: '💊', title: '具合が悪いときの言葉', cards: [
     { id: 'tsick', who: 'kid', pic: '🤢', ja: '気分が悪いです', en: "I don't feel good.", kana: 'アイ ドウント フィール グッド', acc: 'アイ [ドウ]ント フィール グッド', trip: 'help',
       tip: 'どこが悪いか、うまく言えないときもこれ。がまんしないで、早めに言いましょう。' },
     { id: 'tstomach', who: 'kid', pic: '🤕', ja: 'おなかが痛いです', en: 'My stomach hurts.', kana: 'マイ スタマック ハーツ', acc: 'マイ ス[タ]マック ハーツ', trip: 'help',

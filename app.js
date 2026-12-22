@@ -1,5 +1,5 @@
 // 英会話練習（版11から作り直し：英語がはじめての小学生も iPhone だけで毎日10分つづけられる形）
-// 「香港への道」のステップを順に進み、毎日「今日の練習」で
+// 「📘 言葉の練習」（言葉のステップを順に進む）と「✈ 香港の旅」（場面ごとの会話）を、下のタブで切りかえる（版36）。言葉の練習は、毎日「今日の練習」で
 //   おさらい（忘れるころにもう一度）→ 新しい言葉（聞いてまねする）→ 聞いて選ぶ → やりとり
 // をする。発音は Azure の発音評価で単語・音ごとに測り、その点から決まった説明を出す。
 // 記録は人ごとに分けて、この機器の中（localStorage）に保存する。
@@ -7,7 +7,7 @@
 
 const DEMO = /[?&]demo\b/.test(location.search);   // 確認用：キーなしで流れだけ動かす（点数はでたらめ）
 const STORE = DEMO ? 'eikaiwa.demo' : 'eikaiwa.v2';   // 試しモードのでたらめな点が、本物の記録に混ざらないように分ける（版29）
-const VERSION = '35（12/22）';   // 直したら index.html の ?v=（3つ）と sw.js の CACHE と一緒に上げる
+const VERSION = '36（12/22）';   // 直したら index.html の ?v=（3つ）と sw.js の CACHE と一緒に上げる
 
 // ───────── 小さな道具 ─────────
 const $ = (q) => document.querySelector(q);
@@ -876,7 +876,7 @@ function render() {
   $('#app').innerHTML = (DEMO ? '<div class="demo">試しモード（キーなし・点数と説明はでたらめです）</div>' : '') + html + (V.pop ? popView() : '');
   bind(); paintMic();
   // 知らせ（toast）は、下の段のボタンに重ならないよう、その上に出す（版32）
-  const dk = $('.dock'), rs = document.documentElement.style;
+  const dk = $('.dock, .tabbar'), rs = document.documentElement.style;
   if (dk) rs.setProperty('--dock', dk.offsetHeight + 'px'); else rs.removeProperty('--dock');
   if (seen.top && $('.body')) $('.body').scrollTop = seen.top;
   // やりとりは、いまの番の所が見えるように下まで送る（上の会話はさかのぼって見られる）。長くて入りきらないときは、その始めから見せる（版32）
@@ -885,17 +885,22 @@ function render() {
   // すごろくの地図は、開いたとき今いるマスが見える所まで送る
   if (V.name === 'road' && !V.scrolled) { V.scrolled = true; const m = $('.rd-spot.now'); if (m) m.scrollIntoView({ block: 'center' }); }
 }
-const bar = (title, right = '', left = '') => `<div class="bar">${left}<div class="t">${title}</div>${right}</div>`;
+const bar = (title, right = '', left = '', cls = '') => `<div class="bar ${cls}">${left}<div class="t">${title}</div>${right}</div>`;
 const backBtn = (act = 'home', label = '＜') => `<button data-act="${act}">${label}</button>`;
 // 中身（main）と、いつも見えている下の段（dock：マイク・次へ など）。中身が長いときは、中身だけが下の段の上で動く。
 // 版27〜31 は「次へ」を中身の上に浮かせて止めていたので、マイクなどにかぶさって見えにくかった（12/22 ユーザー・版32）
 const page = (main, dock = '', cls = '') => `<div class="body ${cls}${dock ? ' wd' : ''}">${main}</div>${dock ? `<div class="dock">${dock}</div>` : ''}`;
+// 下のタブ（12/22 ユーザーが選んだ案B・版36。前は1つのホームに両方の練習が並び、「香港への道」がどちらの練習か分からなかった）
+// 色も分ける：言葉の練習＝青、香港の旅＝緑（帯の tr）、旅行中に使う＝黄（帯の us）。練習中・終わりの画面の帯も同じ色にする
+const TABS = [['home', 'w', '📘', '言葉の練習'], ['tour', 't', '✈️', '香港の旅'], ['trip', 'u', '🧳', '旅行中に使う']];
+const tabbar = (on) => `<div class="tabbar">${TABS.map(([a, c, e, n]) => `<button class="${c} ${a === on ? 'on' : ''}" data-act="${a}" ${a === on ? 'aria-current="page"' : ''}><span>${e}</span>${n}</button>`).join('')}</div>`;
+const whoName = (p) => `<small class="pn">${esc(p.icon)} ${esc(p.name)}さん</small>`;
 const progress = (i, n) => `<div class="prog"><i style="width:${Math.round(100 * i / Math.max(1, n))}%"></i></div>`;
 
 // 「▾」を押すと下から出る別枠（12/22 ユーザー「メニューが増えて見えにくいなら、折り畳みのマークで別枠が出るように」・版33）
-//   map：香港への道の全部のステップ、speed：お手本の速さ。枠の外か ✕ を押すと閉じる
+//   map：言葉のステップの全部、speed：お手本の速さ。枠の外か ✕ を押すと閉じる
 function popView() {
-  const [title, inner] = V.pop === 'map' ? ['🗺 香港への道', `<div class="map">${COURSE.map((st, i) => stepBtn(me(), i)).join('')}</div>`]
+  const [title, inner] = V.pop === 'map' ? ['📘 言葉のステップ', `<div class="map">${COURSE.map((st, i) => stepBtn(me(), i)).join('')}</div>`]
     : ['お手本の速さ', '<button class="btn sub" data-act="slow">🐢 ゆっくり</button><button class="btn sub" data-act="play">🔊 お手本</button><button class="btn sub" data-act="fast">🐇 普通の速さ<small>ふだんの会話の速さ</small></button>'];
   return `<div class="pop" data-act="popOff"><div class="popin" data-act="popIn"><div class="popt"><span>${title}</span><button data-act="popOff">✕ 閉じる</button></div><div class="popb">${inner}</div></div></div>`;
 }
@@ -912,12 +917,12 @@ function whoView() {
   </div>`;
 }
 
-// ── ホーム ──
+// ── ホーム（📘 言葉の練習のタブ） ──
 function departText() {
   const d = S.settings.depart; if (!d) return '';
   const n = daysBetween(today(), d);
-  if (n > 0) return `<div>✈ 香港まで<b>${n}日</b></div>`;
-  if (n > -14) return '<div>✈ 香港<b>楽しんで！</b></div>';
+  if (n > 0) return `<span>✈ 香港まで<b>${n}日</b></span>`;
+  if (n > -14) return '<span>✈ 香港<b>楽しんで！</b></span>';
   return '';
 }
 function stepBtn(p, i) {
@@ -931,18 +936,17 @@ function homeView() {
   const doneToday = p.days[t] && p.days[t].n > 0;
   const cur = currentStepIndex(p);
   const sub = [rv ? `おさらい ${rv}` : '', nw ? `新しい言葉 ${nw}` : '', tk ? `やりとり ${tk}` : ''].filter(Boolean).join('・') || '聞いて選ぶ';
-  return bar(`${esc(p.icon)} ${esc(p.name)}さん、こんにちは！`, backBtn('who', '交代')) + `<div class="body">
+  return bar('📘 言葉の練習', whoName(p), backBtn('who', '交代')) + `<div class="body">
     ${hasAzure() ? '' : '<div class="hint">おとなの方へ：「⚙ おとなの設定」で Azure のキーを入れると、お手本の声と発音の判定が使えます。</div>'}
-    <div class="stat">${departText()}<div>🔥 続けて<b>${streak(p)}日</b></div><div>⭐ 星<b>${starNum(p.stars)}</b></div></div>
-    ${doneToday ? `<div class="done">✅ 今日の練習はできたよ！（⭐ ${starNum(p.days[t].stars)}）</div>` : ''}
+    <div class="mini">${departText()}<span>🔥 続けて<b>${streak(p)}日</b></span><span>⭐<b>${starNum(p.stars)}</b></span></div>
     ${p.kid ? (V.arr && V.arr.length ? arrBox(p, V.arr) : '') + roadCard(p) : ''}
+    ${doneToday ? `<div class="done">✅ 今日の練習はできたよ！（⭐ ${starNum(p.days[t].stars)}）</div>` : ''}
     <button class="btn main" data-act="today">▶ ${doneToday ? 'もっと練習する' : '今日の練習'}<small>${sub}</small></button>
-    <button class="tripin" data-act="tour">✈ 香港の旅<small>到着から帰りの飛行機まで、順番に話す練習</small></button>
-    <div class="lbl">🗺 香港への道</div>
-    <div class="map">${cur < COURSE.length ? stepBtn(p, cur) : '<div class="note">ここまで全部できたよ！ 次の場面は、これから増えます。</div>'}
-      <button class="fold" data-act="popMap">すべてのステップを見る（${COURSE.filter((st) => stepDone(p, st)).length}/${COURSE.length}）▾</button></div>
-    <div class="row"><button class="btn yellow" data-act="trip">🧳 旅行で使う</button><button class="btn sub" data-act="listenOnly">🎧 聞くだけ</button></div>
-  </div>`;
+    <div class="lbl">いま進めている言葉</div>
+    <div class="map">${cur < COURSE.length ? stepBtn(p, cur) : '<div class="note">ここまで全部できたよ！ 次の言葉は、これから増えます。</div>'}
+      <button class="fold" data-act="popMap">言葉のステップを全部見る（${COURSE.filter((st) => stepDone(p, st)).length}/${COURSE.length}）▾</button></div>
+    <button class="btn sub" data-act="listenOnly">🎧 聞くだけの練習</button>
+  </div>` + tabbar('home');
 }
 
 // ── 練習（今日の練習・ステップ・聞くだけ） ──
@@ -1001,13 +1005,13 @@ function runView() {
   const it = curItem(), p = me();
   if (it.type === 'tour') {
     const n = it.vs.length;
-    return bar({ talk: '💬 話してみる', swap: '🔄 役を交代', through: '▶ 通しで話す' }[it.mode], `<small>${it.pos + 1} / ${n}</small>`, backBtn('quit', '✕')) + progress(V.i * n + it.pos, V.q.length * n) + tourBody(it, p);
+    const sc = TOUR.scenes[it.sid];
+    return bar(`✈ 香港の旅：${sc.icon} ${esc(sc.title)}`, `<small>${it.pos + 1} / ${n}</small>`, backBtn('quit', '✕'), 'tr') + progress(V.i * n + it.pos, V.q.length * n) + tourBody(it, p);
   }
-  const head = { review: '🔁 おさらい', new: '🆕 初めての言葉', listen: '聞いて選ぶ', talk: '💬 やりとり' }[it.type];
   // おさらいか初めてかを、色の帯で分かるようにする（12/21 ユーザー「違いが分かりにくい」・版22）
   const kind = it.type === 'new' ? '<div class="kind new">🆕 初めての言葉：見て・聞いて・まねしよう</div>'
     : it.type === 'review' ? '<div class="kind rev">🔁 おさらい：前に覚えた言葉。思い出して言おう</div>' : '';
-  const top = bar(head, `<small>${V.i + 1} / ${V.q.length}</small>`, backBtn('quit', '✕')) + progress(V.i, V.q.length);
+  const top = bar('📘 言葉の練習', `<small>${V.i + 1} / ${V.q.length}</small>`, backBtn('quit', '✕')) + progress(V.i, V.q.length);
   if (it.type === 'listen') return top + listenBody(it, p);
   if (it.type === 'talk') return top + talkBody(it, p);
   const cb = cardBody(it, cardFor(p, CARD[it.cid]), p, false);
@@ -1110,8 +1114,10 @@ function listenBody(it, p) {
       return `<button class="choice ${cls}" data-pick="${id}" ${it.done ? 'disabled' : ''}><span>${o.pic}</span>${esc(o.ja)}</button>`;
     }).join('')}</div>`, it.done ? `<div class="praise">${it.wrong.length ? '正解はこれ！' : 'せいかい！ ⭐'}</div><div class="en">${esc(c.en)}</div>
       <button class="btn green" data-act="next">次へ ▶</button>`
-      : it.wrong.length ? '<div class="note">ざんねん。もう一度聞いてみよう。</div>' : '');
+      : `${it.wrong.length ? '<div class="note">ざんねん。もう一度聞いてみよう。</div>' : ''}${skipBtn('next')}`);
 }
+// 答えなくても先へ進める「次へ」（12/22 ユーザー「全てに答えないと、やりたい箇所まで進めない」・版36）。星は付かず、練習した数にも入れない
+const skipBtn = (a) => `<button class="btn sub" data-act="${a}">次へ ▶<small>（答えずに進んでもいいよ）</small></button>`;
 
 // ── やりとり ──
 function talkBody(it, p) {
@@ -1131,7 +1137,7 @@ function talkBody(it, p) {
     const cb = cardBody(it.sub, cur.card, p, true);
     panel = (it.sub.stage === 'result' ? '' : tools) + cb.main; dock = cb.dock;
   }
-  return page(`<div class="talkt">${esc(step.title.replace('やりとり：', ''))}</div><div class="chat">${chat}</div><div class="spacer"></div><div class="panel">${panel}</div>`, dock, 'talk');
+  return page(`<div class="talkt">💬 ${esc(step.title)}</div><div class="chat">${chat}</div><div class="spacer"></div><div class="panel">${panel}</div>`, dock, 'talk');
 }
 function lastThem(it, p) {
   const ls = talkLines(p, COURSE.find((s) => s.id === it.sid));
@@ -1270,19 +1276,24 @@ function tourView() {
       return `<button class="st" data-tour="${sid}"><span class="e">${s.icon}</span><span class="n">${esc(s.title)}</span><span class="marks">💬${d[sid + '.talk'] ? '✅' : '―'}　🔄${d[sid + '.swap'] ? '✅' : '―'}</span></button>`;
     }).join('')}</div><button class="through" data-through="${c.id}">▶ ${esc(c.title.split('　')[0])}を通しで話す${d[c.id] ? ' ✅' : ''}</button>`
     : `<div class="soon">これから増えます：${esc(c.soon)}</div>`);
-  return bar('✈ 香港の旅', '', backBtn()) + `<div class="body">
-    <div class="note">章の名前を押すと、場面が開くよ。どの場面からでも始められるよ。</div>
+  // つづき：まだ「話してみる」が終わっていない最初の場面（版36）
+  const nc = TOUR.chapters.find((c) => c.scenes && n(c) < c.scenes.length), nx = nc && nc.scenes.find((sid) => !d[sid + '.talk']);
+  return bar('✈ 香港の旅', whoName(p), backBtn('who', '交代'), 'tr') + `<div class="body">
+    <div class="note">到着から帰りの飛行機まで、場面ごとに会話する練習</div>
+    ${nx ? `<button class="btn go2" data-tour="${nx}">▶ ${Object.keys(d).length ? 'つづきから' : 'はじめから'}<small>${esc(nc.title.split('　')[0])}　${TOUR.scenes[nx].icon} ${esc(TOUR.scenes[nx].title)}</small></button>`
+      : '<div class="done">✅ 全部の場面で話せたよ！ 好きな場面をもう一度やってみよう</div>'}
+    <div class="lbl">場面を選ぶ（どこからでもできるよ）</div>
     ${TOUR.chapters.map((c) => {
       const on = V.open === c.id;
       return `<div class="chapbox ${on ? 'on' : ''}"><button class="chap" data-chap="${c.id}" aria-expanded="${on}"><span class="car">${on ? '▾' : '▸'}</span><span class="n">${esc(c.title)}</span><small>${c.scenes ? `${n(c)}/${c.scenes.length}${n(c) === c.scenes.length ? ' ✅' : ''}` : 'これから'}</small></button>${on ? `<div class="chapin">${inner(c)}</div>` : ''}</div>`;
     }).join('')}
     <div class="spacer"></div>
-    <div class="small center">💬 話してみる　🔄 役を交代　✅ 最後までできた</div></div>`;
+    <div class="small center">💬 話してみる　🔄 役を交代　✅ 最後までできた</div></div>` + tabbar('tour');
 }
 const addrBtn = '<button class="btn yellow" data-act="addr">📍 運転手さんに見せる画面</button>';
 function sceneView() {
   const s = TOUR.scenes[V.sid];
-  return bar(`${s.icon} ${esc(s.title)}`, '', backBtn('tour')) + `<div class="body">
+  return bar(`✈ 香港の旅：${s.icon} ${esc(s.title)}`, '', backBtn('tour'), 'tr') + `<div class="body">
     <div class="pic">${s.icon}</div><div class="tip">💡 ${esc(s.set)}</div>${s.addr ? addrBtn : ''}
     <div class="spacer"></div>
     <button class="btn main" data-act="tourTalk">💬 話してみる<small>${esc(s.who)}の英語を聞いて、返事をする</small></button>
@@ -1313,7 +1324,7 @@ function tourBody(it, p) {
       <div class="choices">${it.opts.map((x, i) => `<button class="choice ${it.got && x === l.ja ? 'right' : it.wrong.includes(x) ? 'wrong' : ''}" data-pick="${i}" ${it.got ? 'disabled' : ''}>${esc(x)}</button>`).join('')}</div>`;
     dock = `${it.got ? `<div class="praise">${it.wrong.length ? '正解はこれ！' : 'せいかい！ ⭐'}</div><button class="btn green" data-act="treply">返事をする ▶</button>`
         : `${it.wrong.length ? '<div class="note">ざんねん。もう一度聞いてみよう。</div>' : ''}${it.sorry ? (it.sorry.wait ? '<div class="note big">聞き取っているよ…</div>' : askBub(it.sorry) + micBtn('🎤を押して「Sorry?」と言ってね'))
-          : '<button class="btn sub" data-act="tsorry">🎤 「Sorry?」と聞き返す<small>相手が、別の言い方でゆっくり言い直すよ</small></button>'}`}`;
+          : '<button class="btn sub" data-act="tsorry">🎤 「Sorry?」と聞き返す<small>相手が、別の言い方でゆっくり言い直すよ</small></button>'}${skipBtn('treply')}`}`;
   } else if (it.phase === 'reply' && th) {
     const c = tourMe(p, l);
     const wait = st.stage === 'result';
@@ -1328,16 +1339,16 @@ function tourBody(it, p) {
     const cb = cardBody(st, target().c, p, true);
     panel = `<div class="kind swp">🔄 あなたが${esc(s.who)}：話しかけよう</div>${cb.main}`; dock = cb.dock;
   } else { panel = '<div class="note">相手が話しているよ…</div>'; dock = '<button class="btn sub" data-act="next">次へ ▶</button>'; }
-  return page(`<div class="talkt">${s.icon} ${esc(s.title)}</div><div class="chat">${chat}</div><div class="spacer"></div><div class="panel">${panel}</div>`, dock, 'talk') + (V.addr ? addrView() : '');
+  return page(`<div class="talkt tr">${{ talk: '💬 話してみる', swap: '🔄 役を交代', through: '▶ 通しで話す' }[it.mode]}</div><div class="chat">${chat}</div><div class="spacer"></div><div class="panel">${panel}</div>`, dock, 'talk') + (V.addr ? addrView() : '');
 }
 function tourEndView() {
   const st = V.stats, ok = st.log.filter((x) => x.how === 'ok').length, s = TOUR.scenes[V.sid], ch = V.ch && TOUR.chapters.find((c) => c.id === V.ch);
   const again = st.log.some((x) => x.how === 'ng' && x.card), swap = !ch && V.mode === 'talk';
-  return bar(ch ? `${esc(ch.title.split('　')[0])}を通しで おわり` : `${s.icon} ${esc(s.title)} おわり`) + `<div class="body">
+  return bar(ch ? `${esc(ch.title.split('　')[0])}を通しで おわり` : `${s.icon} ${esc(s.title)} おわり`, '', '', 'tr') + `<div class="body">
     <div class="pic">${ch ? '🎉' : s.icon}</div><div class="praise">${ch ? esc(ch.end) : '最後まで話せたね！'}</div>
     <div class="stat"><div>言えた言葉<b>${ok} / ${st.log.length}</b></div><div>もらった星<b>⭐ ${starNum(st.stars)}</b></div></div>
     ${st.log.map((x) => `<div class="res" data-say="${esc(x.en)}"><span>${{ ok: '⭕', ng: '🔁', skip: '―' }[x.how]}</span><span><b>${esc(x.en)}</b><small>${esc(x.ja)}</small></span><span>🔊</span></div>`).join('')}
-    ${again ? '<div class="tip">🔁 の言葉は、明日の「今日の練習」でもう一度出るよ。</div>' : ''}
+    ${again ? '<div class="tip">🔁 の言葉は、明日の「📘 言葉の練習」でもう一度出るよ。</div>' : ''}
     <div class="spacer"></div>
     ${swap ? '<button class="btn main" data-act="tourSwap">🔄 次は、役を交代してみよう</button>' : ''}
     <button class="btn ${swap ? 'sub' : 'main'}" data-act="tour">香港の旅へもどる</button></div>`;
@@ -1389,7 +1400,7 @@ function arrBox(p, list) {
   return `<div class="rd-arr"><div class="rd-pic">${s.icon}</div><div class="rd-tt">${tt}</div>
     ${spotInfo(p, i)}${others ? `<div class="note">ほかにも着いたよ：${others}</div>` : ''}</div>`;
 }
-// ホームの「香港めぐり」（押すと地図）
+// ホームの「すごろく」（押すと地図）
 function roadCard(p) {
   if (!ROAD.length) return '';
   const pos = roadPos(p), goal = pos >= ROAD.length - 1;
@@ -1399,13 +1410,13 @@ function roadCard(p) {
     strip += `${i > a ? '<i></i>' : ''}<span class="${i < pos ? 'd' : i === pos ? 'd now' : 'l'}">${ROAD[i].icon}</span>`;
   }
   const left = starNum((pos + 1) * ROAD_STEP - (p.stars || 0));
-  return `<button class="rd-card" data-act="road"><div>🎲 香港めぐり　<b>いま：${ROAD[pos].icon} ${esc(ROAD[pos].name)}</b></div>
+  return `<button class="rd-card" data-act="road"><div>🎲 すごろく　<b>いま：${ROAD[pos].icon} ${esc(ROAD[pos].name)}</b></div>
     <div class="rd-strip">${strip}</div>
     <small>${goal ? '🏅 ゴールしたよ！ 地図を押すと、おみやげを見られるよ' : `次の ${ROAD[pos + 1].icon} ${esc(ROAD[pos + 1].name)}まで、あと <b>${left}⭐</b>`}</small></button>`;
 }
 function roadView() {
   const p = me(), pos = roadPos(p);
-  return bar(`🎲 香港めぐり　${pos + 1}/${ROAD.length}`, '', backBtn()) + `<div class="body rd-body">
+  return bar(`🎲 香港めぐりすごろく　${pos + 1}/${ROAD.length}`, '', backBtn()) + `<div class="body rd-body">
     <div class="note">⭐が${ROAD_STEP}こたまるたびに、1マス進むよ。着いたマスを押すと、おみやげと豆知識が見られるよ。</div>
     ${ROAD.map((s, i) => {
       const done = i <= pos, open = done && V.open === i;
@@ -1417,7 +1428,7 @@ function roadView() {
   </div>`;
 }
 
-// ── 旅行で使う ──
+// ── 旅行中に使う ──
 function tripView() {
   const p = me(), sc = V.scene || 'eat';
   const cards = Object.values(CARD).filter((c) => c.trip === sc).map((c) => cardFor(p, c)).filter(Boolean);
@@ -1426,13 +1437,14 @@ function tripView() {
     return `<div class="bigshow" data-act="closeBig"><div class="bigen">${esc(c.en)}</div><div class="bigja">${esc(c.ja)}</div>
       <div class="row"><button class="btn main" data-say="${esc(c.en)}">🔊 鳴らす</button></div><div class="note">画面を押すと戻ります</div></div>`;
   }
-  return bar('🧳 旅行で使う', '', backBtn()) + `<div class="body">
+  return bar('🧳 旅行中に使う', '', backBtn('who', '交代'), 'us') + `<div class="body">
+    <div class="note">練習ではなく、香港で本当に使うときの画面</div>
     <div class="tabs">${Object.entries(window.TRIP).map(([k, n]) => `<button data-scene="${k}" class="${k === sc ? 'on' : ''}">${n}</button>`).join('')}</div>
     <div class="note">🔊 で声を鳴らして、相手に聞かせられます。英語を押すと大きな字で見せられます。</div>
     ${cards.map((c) => `<div class="phrase"><button class="x" data-big="${c.id}"><b>${esc(c.en)}</b><span>${c.pic} ${esc(c.ja)}</span></button><button class="s" data-say="${esc(c.en)}">🔊</button></div>`).join('')}
     <div class="spacer"></div>
     <button class="btn sub" data-act="saveVoices">📥 声をこの機器に保存する（電波がないときのため）</button>
-  </div>`;
+  </div>` + tabbar('trip');
 }
 
 // ── おとなの設定 ──
@@ -1445,7 +1457,7 @@ function settingsView() {
     </div>
     <div class="card"><h3>✈ 出発の日</h3><input type="date" id="depart" value="${esc(s.depart)}"></div>
     <div class="card"><h3>🧳 旅の予定</h3>
-      <div class="small">「香港の旅」と「旅の言葉」の会話に入ります。この機器の中だけに保存します。</div>
+      <div class="small">「香港の旅」の会話と、「言葉の練習」の旅の言葉に入ります。この機器の中だけに保存します。</div>
       <div class="row"><div><div class="lbl">香港にいる日数（2〜14）</div><input type="number" id="tdays" value="${esc(s.trip.days)}" min="2" max="14" inputmode="numeric"></div>
         <div><div class="lbl">荷物の数（1〜9）</div><input type="number" id="tbags" value="${esc(s.trip.bags)}" min="1" max="9" inputmode="numeric"></div></div>
       <div class="lbl">ホテルの名前（香港での漢字の名前。タクシーで見せます）</div><input type="text" id="thotel" value="${esc(s.trip.hotel)}" autocomplete="off">
@@ -1661,9 +1673,9 @@ function nextStep() {
   } else if (it.type === 'new' || it.type === 'review') {
     settleCard(it, true);
   } else if (it.type === 'listen') {
-    V.stats.did++; markDay(p); save();
+    if (it.done || it.wrong.length) { V.stats.did++; markDay(p); save(); }   // 答えずに進んだ物は数えない（版36）
   }
-  if (V.i + 1 >= V.q.length) { go({ name: 'end', stats: V.stats }); return; }
+  if (V.i + 1 >= V.q.length) { go(V.stats.did ? { name: 'end', stats: V.stats } : { name: 'home' }); return; }
   V.i++; arrive();
 }
 function pickChoice(id) {
