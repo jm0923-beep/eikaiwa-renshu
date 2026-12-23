@@ -7,7 +7,7 @@
 
 const DEMO = /[?&]demo\b/.test(location.search);   // 確認用：キーなしで流れだけ動かす（点数はでたらめ）
 const STORE = DEMO ? 'eikaiwa.demo' : 'eikaiwa.v2';   // 試しモードのでたらめな点が、本物の記録に混ざらないように分ける（版29）
-const VERSION = '47（12/23）';   // 直したら index.html の ?v=（4つ）と sw.js の CACHE と一緒に上げる
+const VERSION = '48（12/23）';   // 直したら index.html の ?v=（4つ）と sw.js の CACHE と一緒に上げる
 
 // ───────── 小さな道具 ─────────
 const $ = (q) => document.querySelector(q);
@@ -1842,11 +1842,11 @@ function rHiss(o, t, type, f, q, len, vol) {
 // 拍の音：小さな「コツ」（1拍目だけ少し高い）。鳴らすのは、始めの合図と言う番だけ。
 // 版42は太鼓・低い音・シャカシャカをお手本と同じ拍で鳴らしたので、短い音（b・k など）が隠れた（12/23 ユーザー「電子音が強く、発音がわかりにくい」・版43）
 const rTick1 = (o, t, beat) => rHiss(o, t, 'bandpass', beat ? 1100 : 1700, 5, 0.03, 0.5);
-function rStart(ls) {
+function rStart(ls, from = 0) {
   if (!hasAzure()) { toast('お手本の声には Azure のキーが要ります（おとなの設定）'); return; }
   go({ name: 'rhythm', ls });
-  R = { ls, bars: makeBars(ls), i: 0, beat: 0, shown: 0, said: new Set(), paused: true, q: [], id: 0, out: null, next: 0 };
-  rBar(0); rPlay();
+  R = { ls, bars: makeBars(ls), i: from, beat: 0, shown: from, said: new Set(), paused: true, q: [], id: 0, out: null, next: 0 };
+  rBar(from); rPlay();
 }
 async function rPlay() {
   const r = R; if (!r || !r.paused) return;
@@ -1865,12 +1865,21 @@ function rPause() {
   rBar(R.i); rDock();
 }
 function rJumpTo(i) { if (i < 0) return; rHush(); R.paused = true; R.i = i; rBar(i); rPlay(); }
+// 1つの音だけの練習のとき、アルファベットの前（-1）・次（1）の文字へ移る。まとまりをまたぐときは、まとまりも移す（N の次は O）。A の前と Z の次は無い（版48）
+function rOther(d) {
+  const all = LETTER_SETS.map((x) => x[1]).join(''), L = all[all.indexOf(R.ls[0]) + d]; if (!L) return false;
+  if (R.said.size) { markDay(me()); save(); }
+  const i = LETTER_SETS.findIndex((x) => x[1].includes(L)); if (i !== SR.i) SR = { i, ls: LETTER_SETS[i][1].split(''), got: {} };
+  rStart([L], 1); return true;   // 「3・2・1」の合図は、はじめだけ
+}
 // 前の音（文字）の始めへ。最初の文字のときは、その始めから
 function rPrevSnd() {
+  if (R.ls.length === 1 && rOther(-1)) return;
   const same = (x, y) => x.L === y.L && !!x.re === !!y.re, b = R.bars[R.shown], at = R.bars.findIndex((x) => x.L && (!b.L || same(x, b))), pv = R.bars[at - 1];
   rJumpTo(pv && pv.L ? R.bars.findIndex((x) => same(x, pv)) : at);
 }
 function rNextSnd() {
+  if (R.ls.length === 1 && rOther(1)) return;
   const b = R.bars[R.shown], j = R.bars.findIndex((x, i) => i > R.shown && x.L && (x.L !== b.L || !!x.re !== !!b.re));
   if (j < 0) rDone(); else rJumpTo(j);
 }
