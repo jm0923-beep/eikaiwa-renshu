@@ -3,16 +3,11 @@
 // id（A〜Z・sh など）は記録の名前になるので、あとから変えない。
 'use strict';
 
-// ── 1つの音だけの声 ── 名前: { ipa：Azure に頼む発音記号（en-US で使える物だけ。1つでも違うと全部が断られる）, max：長さの上限（秒。後ろに付く「ァ」を切る） }
-// b・d・g などは、その音だけでは声にならないので、弱い「ァ」（ə）を付けて頼み、短く切る
-window.PHONES = {
-  a: { ipa: 'æ' }, b: { ipa: 'bə', max: 0.2 }, k: { ipa: 'kə', max: 0.13 }, d: { ipa: 'də', max: 0.2 }, e: { ipa: 'ɛ' }, f: { ipa: 'f' }, g: { ipa: 'gə', max: 0.2 },
-  h: { ipa: 'hə', max: 0.16 }, i: { ipa: 'ɪ' }, j: { ipa: 'dʒə', max: 0.22 }, l: { ipa: 'l' }, m: { ipa: 'm' }, n: { ipa: 'n' }, o: { ipa: 'ɑ' }, p: { ipa: 'pə', max: 0.13 },
-  q: { ipa: 'kwə', max: 0.26 }, r: { ipa: 'ɹ' }, s: { ipa: 's' }, t: { ipa: 'tə', max: 0.13 }, u: { ipa: 'ʌ' }, v: { ipa: 'v' }, w: { ipa: 'wə', max: 0.26 }, x: { ipa: 'ks' },
-  y: { ipa: 'jə', max: 0.26 }, z: { ipa: 'z' },
-  sh: { ipa: 'ʃ' }, ch: { ipa: 'tʃə', max: 0.18 }, th: { ipa: 'θ' }, ng: { ipa: 'ŋ' }, ee: { ipa: 'i' }, oo: { ipa: 'u' }, ar: { ipa: 'ɑɹ' }, or: { ipa: 'ɔɹ' },
-  ay: { ipa: 'eɪ' }, igh: { ipa: 'aɪ' }, oh: { ipa: 'oʊ' }, yoo: { ipa: 'ju' },
-};
+// ── 1つの音だけの声 ── 人の声の録音（sounds/名前.mp3。margo_heston さん・CC BY-NC 4.0。くわしくは sounds/README.md）
+// 版42〜44は Azure に発音記号で1つの音だけを作らせて短く切ったが、電子音のようで分かりにくかった（12/23 ユーザー・版45）
+// say：録音に無い音。Azure にこの言葉を読ませる（max：長さの上限・秒）
+window.PHONES = { b: { say: 'buh', max: 0.3 }, or: { say: 'or', max: 0.8 } };
+for (const n of 'a k d e f g h i j l m n o p q r s t u v w x y z sh ch th ng ee oo ar ay igh oh yoo'.split(' ')) window.PHONES[n] = { file: 'sounds/' + n + '.mp3' };
 
 // ── 🎵 A〜Zのリズム練習 ── snd：鳴らす音、ph：採点で見る音（発音記号）、k：読み方の手がかり
 window.LETTERS = {

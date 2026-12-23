@@ -7,7 +7,7 @@
 
 const DEMO = /[?&]demo\b/.test(location.search);   // 確認用：キーなしで流れだけ動かす（点数はでたらめ）
 const STORE = DEMO ? 'eikaiwa.demo' : 'eikaiwa.v2';   // 試しモードのでたらめな点が、本物の記録に混ざらないように分ける（版29）
-const VERSION = '44（12/23）';   // 直したら index.html の ?v=（4つ）と sw.js の CACHE と一緒に上げる
+const VERSION = '45（12/23）';   // 直したら index.html の ?v=（4つ）と sw.js の CACHE と一緒に上げる
 
 // ───────── 小さな道具 ─────────
 const $ = (q) => document.querySelector(q);
@@ -535,8 +535,8 @@ function dropSynth() { if (synObj) { const s = synObj; synObj = null; try { s.cl
 function synthOnce(text, sp, voice) {
   const syn = synthesizer();
   const lang = voice.split('-').slice(0, 2).join('-');
-  // ipa:（発音記号）＝1つの音だけ、abc:（文字）＝文字の名前（音の練習・版42）
-  const inner = text.startsWith('ipa:') ? `<phoneme alphabet="ipa" ph="${esc(text.slice(4))}">a</phoneme>` : text.startsWith('abc:') ? `<say-as interpret-as="characters">${esc(text.slice(4))}</say-as>` : esc(text);
+  // abc:（文字）＝文字の名前（音の練習・版42）
+  const inner = text.startsWith('abc:') ? `<say-as interpret-as="characters">${esc(text.slice(4))}</say-as>` : esc(text);
   const ssml = `<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="${lang}"><voice name="${voice}">` +
     `<prosody rate="${RATE[sp]}">${inner}</prosody></voice></speak>`;
   return new Promise((res, rej) => {
@@ -1553,6 +1553,7 @@ function settingsView() {
       <textarea id="xfer" placeholder="ここに貼りつけて「取り込む」"></textarea>
     </div>
     <button class="btn" data-act="saveSettings">保存して戻る</button>
+    <div class="small center">「音の練習」の1つの音だけの声：<a href="https://freesound.org/people/margo_heston/packs/12249/" target="_blank" rel="noopener">English Phonemes</a>（margo_heston さん）・<a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noopener">CC BY-NC 4.0</a>・雑音と長さを整えて使用</div>
     <div class="small center">版：${VERSION}</div>
   </div>`;
 }
@@ -1592,7 +1593,7 @@ const hlw = (w) => esc(w).replace(/\[(.+?)\]/g, '<span class="hl">$1</span>');
 const sayAt = (w, slow) => `data-say="${esc(plain(w))}" data-voice="${usVoice()}"${slow ? ' data-slow="1"' : ''}`;
 
 // ── 1つの音だけの声 ──
-// 前後の静かな所を切り、大きさをそろえる。max（秒）より長い分は切る（b・d などの後ろに付く「ァ」を短くするため）
+// Azure の声の、前後の静かな所を切り、大きさをそろえる（拍にぴったり合わせるため）。max（秒）より長い分は切る
 function trimBuf(buf, max) {
   const d = buf.getChannelData(0), sr = buf.sampleRate; let pk = 0;
   for (let i = 0; i < d.length; i++) pk = Math.max(pk, Math.abs(d[i]));
@@ -1604,30 +1605,29 @@ function trimBuf(buf, max) {
   for (let i = 0; i < n; i++) o[i] = d[a + i] * g * Math.min(1, (n - i) / f);
   return out;
 }
-const sndBufs = new Map(), noPhone = new Set();   // noPhone：その音だけの声が作れなかった物
+const sndBufs = new Map();
 function demoBuf(f) { const c = A.unlock(), b = c.createBuffer(1, Math.floor(c.sampleRate * 0.2), c.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = 0.2 * Math.sin(i / c.sampleRate * 6.283 * f); return b; }
 async function cutBuf(text, max) {
   const v = usVoice(), key = v + '|' + text;
   if (sndBufs.has(key)) return sndBufs.get(key);
-  const b = DEMO ? demoBuf(/^ipa:/.test(text) ? 660 : 440) : trimBuf(await voiceBuf(text, 0, v), max);
+  const b = DEMO ? demoBuf(440) : trimBuf(await voiceBuf(text, 0, v), max);
   if (b) sndBufs.set(key, b);
   return b;
 }
-// 音だけの声。作れないとき（発音記号が断られた・鳴らない）は、その音の入った短い言葉で代わりにする
-async function phoneBuf(name, word) {
+// 1つの音だけの声：人の声の録音（b と or は録音が無いので、Azure の声）
+async function phoneBuf(name) {
   const ph = PHONES[name];
-  if (!noPhone.has(name)) {
-    try { const b = await cutBuf('ipa:' + ph.ipa, ph.max || 0.6); if (b) return b; }
-    catch (e) { if (/キーか地域|キーが要|部品|ネットにつながっ|使いすぎ/.test(e.message || '')) throw e; }
-    noPhone.add(name);
+  if (ph.say) return cutBuf(ph.say, ph.max);
+  if (!sndBufs.has(ph.file)) {
+    let ab; try { const res = await fetch(`${ph.file}?v=${MY_V}`); if (!res.ok) throw 0; ab = await res.arrayBuffer(); } catch (e) { throw new Error('音を読み込めませんでした。ネットにつながっているか確かめてください'); }
+    sndBufs.set(ph.file, await decode(ab));
   }
-  return cutBuf(plain(word));
+  return sndBufs.get(ph.file);
 }
-async function playPhone(name, word) {
-  A.unlock(); const seq = ++A.seq, b = await phoneBuf(name, word);
+async function playPhone(name) {
+  A.unlock(); const seq = ++A.seq, b = await phoneBuf(name);
   if (seq !== A.seq || !b) return;
   if (A.ctx.state !== 'running') { await A.wake(1500); if (seq !== A.seq) return; }
-  if (noPhone.has(name)) toast('この音だけの声が作れなかったので、言葉で鳴らすよ');
   A.play(b);
 }
 
@@ -1696,8 +1696,8 @@ function soundView() {
 }
 
 // ── 🔤 2文字の音など：1つの音を7画面で ──
-const lsCard = (l, x) => ({ w: x.w, en: plain(x.w), pic: x.pic, ja: x.ja, tip: x.tip, name: l.m[0][1], snd: l.snd, ph: l.ph, m: l.m, word: l.ex[0][0] });
-const azCard = (L) => { const z = LETTERS[L]; return { w: z.w, en: plain(z.w), pic: z.pic, ja: z.ja, tip: z.tip, name: L.toLowerCase(), snd: z.snd, ph: z.ph, word: z.w }; };
+const lsCard = (l, x) => ({ w: x.w, en: plain(x.w), pic: x.pic, ja: x.ja, tip: x.tip, name: l.m[0][1], snd: l.snd, ph: l.ph, m: l.m });
+const azCard = (L) => { const z = LETTERS[L]; return { w: z.w, en: plain(z.w), pic: z.pic, ja: z.ja, tip: z.tip, name: L.toLowerCase(), snd: z.snd, ph: z.ph }; };
 function startLesson(id) {
   const l = LESSON[id];
   go({ name: 'lesson', id, i: 0, on: {}, join: false, hq: l.pairs.map((o, i) => ({ o, a: Math.random() < 0.5 ? 0 : 1, v: i, wrong: false, done: false })), sub: null, card: null, stats: { stars: 0, did: 0 } });
@@ -1719,7 +1719,7 @@ function settleSnd(leave) {
 }
 const lips = (k) => `<svg viewBox="0 0 120 62" aria-hidden="true">${MOUTHS[k] || ''}</svg>`;
 const mouths = (m, short) => `<div class="mouths">${m.map(([k, t, r, a, b], i) => `<div class="${i ? '' : 'on'}">${lips(k)}<b class="${i ? '' : 'hl'}">${esc(t)}</b>：${esc(r)}${short ? '' : `<br>唇：${esc(a)}<br>舌：${esc(b)}`}</div>`).join('')}</div>`;
-const phoneAt = (c) => `data-s="phone:${c.snd}|${esc(plain(c.word))}"`;
+const phoneAt = (c) => `data-s="phone:${c.snd}"`;
 // 「言ってみる」の画面（音の回の⑤⑥と、リズム練習のあとの単語）。kind：上の帯、nxt：下の段のいちばん下のボタン
 function soundCard(st, c, p, kind, nxt) {
   const r = st.res, j = st.judge;
@@ -1744,7 +1744,7 @@ function lessonView() {
   const head = bar(`🔤 音の練習：${esc(l.t)}`, `<small>${i + 1} / 7</small>`, '<button data-s="quit">✕</button>', 'sd') + progress(i, 7);
   if (i === 0) return head + page(`<div class="kind snd">🔤 今日の音：${esc(l.intro)}</div>
     <div class="bigs">${esc(l.t)}<small>${/「/.test(l.k) ? esc(l.k) : `「${esc(l.k)}」`}</small></div>
-    <button class="btn sub" ${phoneAt({ snd: l.snd, word: l.ex[0][0] })}>🔊 ${esc(n0)} の音を聞く</button>
+    <button class="btn sub" ${phoneAt(l)}>🔊 ${esc(n0)} の音を聞く</button>
     ${mouths(l.m)}
     <div class="tip">💡 ${esc(l.tip)}</div>
     <div class="lbl">${esc(n0)} が入った言葉（押すと声が鳴るよ）</div>
@@ -1798,7 +1798,7 @@ const lbKey = (L) => usVoice() + L;
 async function loadLetter(L) {
   if (letterBufs.has(lbKey(L))) return;
   const z = LETTERS[L], k = lbKey(L);
-  const snd = await phoneBuf(z.snd, z.w), word = await cutBuf(plain(z.w), 1.2), name = await cutBuf('abc:' + L, 0.8);
+  const snd = await phoneBuf(z.snd), word = await cutBuf(plain(z.w), 1.2), name = await cutBuf('abc:' + L, 0.8);
   letterBufs.set(k, { name, snd, word });
 }
 // 声は、鳴らしながら先の文字の分を作っていく（一度にたくさん頼むと、Azure の1分に20回の量を越える）
@@ -1865,7 +1865,8 @@ function rTick() {
     if (b.t !== 'l') rTick1(R.out, t, n);   // 聞く番は、お手本の声だけにする
     R.q.push([t, () => rBeat(i, n)]);
     const s = z && SLOT[b.k].find((x) => x[0] === n);
-    if (s && z[s[1]]) { const src = A.ctx.createBufferSource(); src.buffer = z[s[1]]; src.connect(R.out); src.start(t); }
+    if (s && z[s[1]]) { const src = A.ctx.createBufferSource(), g = A.ctx.createGain(), len = d * (s[1] === 'snd' ? 1 : 2); src.buffer = z[s[1]]; src.connect(g); g.connect(R.out); src.start(t);
+      if (src.buffer.duration > len) { g.gain.setValueAtTime(1, t + len - 0.06); g.gain.linearRampToValueAtTime(0, t + len); src.stop(t + len); } }   // 速いテンポで、次の拍の音に重ならないように
     R.next += d; if (++R.beat > 3) { R.beat = 0; R.i++; }
     if (R.i === R.bars.length) R.q.push([R.next, rDone]);
   }
@@ -1931,7 +1932,7 @@ async function sAct(a, x) {
       case 'az': SR = { i: +x, ls: LETTER_SETS[+x][1].split(''), got: {} }; go({ name: 'rset' }); break;
       case 'open': V.open = V.open === +x ? -1 : +x; render(); break;
       case 'lesson': startLesson(x); break;
-      case 'phone': { const [n, w] = x.split('|'); await playPhone(n, w); break; }
+      case 'phone': await playPhone(x); break;
       case 'hear': if (!hasAzure()) throw new Error('お手本の声には Azure のキーが要ります（おとなの設定）'); hearSay(+x); break;
       case 'pick': {
         const q = V.hq[V.i - 1]; if (q.done) break;
@@ -1939,7 +1940,7 @@ async function sAct(a, x) {
         else { q.wrong = true; A.stopPlay(); render(); sfx('ng', () => hearSay()); }
         break;
       }
-      case 'tile': { const l = LESSON[V.id], q = l.w.parts[+x]; V.on[+x] = true; render(); if (q[1]) await playPhone(q[1], l.w.w); else A.stopPlay(); break; }
+      case 'tile': { const l = LESSON[V.id], q = l.w.parts[+x]; V.on[+x] = true; render(); if (q[1]) await playPhone(q[1]); else A.stopPlay(); break; }
       case 'join': { const l = LESSON[V.id]; l.w.parts.forEach((q, i) => { V.on[i] = true; }); V.join = true; render(); say(plain(l.w.w), { sp: 1, voice: usVoice() }); break; }
       case 'next': {
         const q = V.hq[V.i - 1]; if (V.i >= 1 && V.i <= 3 && (q.done || q.wrong)) { V.stats.did++; markDay(p); save(); }
