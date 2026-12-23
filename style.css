@@ -295,3 +295,74 @@ textarea { height: 80px; resize: vertical; }
 .bar.tr ~ .body .btn.main:active { box-shadow: 0 1px 0 #065f46; }
 /* クラッカーの紙吹雪（版41）。下のボタンは押せるまま */
 #party { position: fixed; top: 0; left: 50%; transform: translateX(-50%); width: 100%; max-width: 480px; height: 100%; pointer-events: none; z-index: 15; }
+
+/* 音の練習（版42）：ピンク（sd） */
+.tabbar .on.s { color: #be185d; border-top-color: #db2777; background: #fdf2f8; }
+.tabbar button { font-size: 12px; }
+.bar.sd { background: #be185d; }
+.bar.sd + .prog { background: #fbcfe8; }
+.sd ~ .body .btn.main { background: #db2777; box-shadow: 0 4px 0 #9d174d; }
+.sd ~ .body .btn.main:active { box-shadow: 0 1px 0 #9d174d; }
+.kind.snd { background: #fce7f3; color: #9d174d; border: 2px solid #f9a8d4; }
+.sd ~ .body .chapbox { border-color: #f9a8d4; background: #fdf2f8; }
+.sd ~ .body .chap { color: #9d174d; }
+.sd ~ .body .st.now { border-color: #db2777; background: #fff; }
+.snds { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; }
+.snds button { background: #fff; border: 2px solid #e2e8f0; border-radius: 12px; padding: 7px 2px; font-size: 19px; font-weight: bold; color: #0c4a6e; line-height: 1.3; }
+.snds small { display: block; font-size: 11.5px; font-weight: normal; color: #64748b; }
+.snds .now { border-color: #db2777; box-shadow: 0 0 0 2px #fbcfe8; }
+.bigs { text-align: center; font-size: 76px; font-weight: bold; line-height: 1.05; color: #be185d; }
+.bigs small { display: block; font-size: 22px; line-height: 1.4; color: #1f2937; }
+.mouths { display: flex; gap: 8px; }
+.mouths > div { flex: 1; background: #fff; border: 2px solid #e2e8f0; border-radius: 14px; text-align: center; padding: 6px 4px; font-size: 13px; line-height: 1.5; }
+.mouths > .on { border-color: #db2777; }
+.mouths svg { display: block; width: 100%; height: 62px; }
+.hl, .phrase .x b .hl { color: #be185d; font-size: inherit; }
+.exs { display: flex; gap: 8px; }
+.exs button { flex: 1; background: #fff; border: 2px solid #e2e8f0; border-radius: 14px; padding: 7px 2px; font-size: 20px; font-weight: bold; color: #0c4a6e; }
+.exs span { display: block; font-size: 26px; line-height: 1.25; }
+.exs small { display: block; font-size: 12px; font-weight: normal; color: #64748b; }
+.two { display: flex; gap: 10px; }
+.two .choice { flex: 1; flex-direction: column; gap: 2px; font-size: 30px; padding: 14px 4px; text-align: center; color: #0c4a6e; }
+.two .choice span { font-size: 40px; }
+.two .choice small { font-size: 13px; font-weight: normal; color: #64748b; }
+.tiles { display: flex; justify-content: center; gap: 14px; margin: 8px 0; transition: gap .5s; }
+.tiles.join { gap: 0; }
+.tiles button { min-width: 78px; background: #fff; border: 3px solid #cbd5e1; border-radius: 16px; padding: 10px 8px; font-size: 40px; font-weight: bold; color: #0c4a6e; line-height: 1.2; transition: border-radius .5s; }
+.tiles.join button { border-radius: 0; border-color: #db2777; }
+.tiles button.on { border-color: #db2777; background: #fdf2f8; }
+.tiles small { display: block; font-size: 14px; font-weight: normal; color: #64748b; min-height: 20px; }
+/* リズム練習 */
+.btn.sdm { background: #db2777; box-shadow: 0 4px 0 #9d174d; }
+.how { display: flex; align-items: center; justify-content: center; gap: 8px; color: #64748b; }
+.how div { background: #e0f2fe; color: #075985; border-radius: 14px; padding: 8px 10px; font-size: 14px; font-weight: bold; text-align: center; flex: 1; }
+.how div.say { background: #fde047; color: #713f12; }
+.how b { display: block; font-size: 26px; }
+.lts { flex: none; display: flex; gap: 4px; padding: 8px 10px 0; }
+.lts button { flex: 1; border: 2px solid #e2e8f0; background: #fff; border-radius: 10px; padding: 5px 0; font-weight: bold; font-size: 16px; color: #64748b; }
+.lts button.on { background: #be185d; border-color: #be185d; color: #fff; }
+#rb { flex: 1; display: flex; flex-direction: column; gap: 10px; }
+.turn { background: #e0f2fe; color: #075985; border-radius: 16px; text-align: center; font-weight: bold; font-size: 23px; padding: 10px 6px; }
+.turn.say { background: #fde047; color: #713f12; }
+.turn small { display: block; font-size: 13px; font-weight: normal; }
+.ltr { text-align: center; line-height: 1.1; color: #be185d; }
+.ltr b { font-size: 70px; margin: 0 6px; }
+.ltr small { display: block; font-size: 19px; font-weight: bold; color: #1f2937; line-height: 1.5; }
+.slots { display: flex; gap: 8px; justify-content: center; }
+.slots span { flex: 1; text-align: center; background: #f1f5f9; border: 3px solid #e2e8f0; border-radius: 16px; padding: 10px 2px; font-size: 27px; font-weight: bold; color: #94a3b8; white-space: nowrap; }
+.slots .word, .slots .name { flex: 2; }
+.slots span.on { background: #bae6fd; border-color: #0284c7; color: #0c4a6e; transform: scale(1.05); }
+.slots.say span.on { background: #fde047; border-color: #ca8a04; color: #713f12; }
+.wd2 { display: flex; align-items: center; justify-content: center; gap: 14px; font-size: 15px; color: #64748b; }
+.wd2 > span { font-size: 58px; line-height: 1.15; }
+.wd2 b { display: block; font-size: 32px; color: #0c4a6e; line-height: 1.2; }
+.wd2 i { font-style: normal; color: #be185d; }
+.cnt { font-size: 90px; font-weight: bold; text-align: center; color: #be185d; line-height: 1.3; }
+.phrase.sm { padding: 1px 6px 1px 4px; }
+.phrase.sm .s { width: 42px; height: 42px; font-size: 19px; }
+.phrase.sm .s.m { background: #fee2e2; }
+.gst { font-size: 15px; white-space: nowrap; color: #92400e; font-weight: bold; }
+.tiles.n4 { gap: 8px; }
+.tiles.n4.join { gap: 0; }
+.tiles.n4 button { min-width: 66px; font-size: 34px; padding: 10px 4px; }
+.tiles.n4 small { font-size: 12.5px; }
