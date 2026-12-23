@@ -7,7 +7,7 @@
 
 const DEMO = /[?&]demo\b/.test(location.search);   // 確認用：キーなしで流れだけ動かす（点数はでたらめ）
 const STORE = DEMO ? 'eikaiwa.demo' : 'eikaiwa.v2';   // 試しモードのでたらめな点が、本物の記録に混ざらないように分ける（版29）
-const VERSION = '45（12/23）';   // 直したら index.html の ?v=（4つ）と sw.js の CACHE と一緒に上げる
+const VERSION = '46（12/23）';   // 直したら index.html の ?v=（4つ）と sw.js の CACHE と一緒に上げる
 
 // ───────── 小さな道具 ─────────
 const $ = (q) => document.querySelector(q);
@@ -1553,7 +1553,7 @@ function settingsView() {
       <textarea id="xfer" placeholder="ここに貼りつけて「取り込む」"></textarea>
     </div>
     <button class="btn" data-act="saveSettings">保存して戻る</button>
-    <div class="small center">「音の練習」の1つの音だけの声：<a href="https://freesound.org/people/margo_heston/packs/12249/" target="_blank" rel="noopener">English Phonemes</a>（margo_heston さん）・<a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noopener">CC BY-NC 4.0</a>・雑音と長さを整えて使用</div>
+    <div class="small center">「音の練習」の1つの音だけの声の一部：<a href="https://freesound.org/people/margo_heston/packs/12249/" target="_blank" rel="noopener">English Phonemes</a>（margo_heston さん）・<a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noopener">CC BY-NC 4.0</a>・雑音と長さを整えて使用</div>
     <div class="small center">版：${VERSION}</div>
   </div>`;
 }
@@ -1594,12 +1594,18 @@ const sayAt = (w, slow) => `data-say="${esc(plain(w))}" data-voice="${usVoice()}
 
 // ── 1つの音だけの声 ──
 // Azure の声の、前後の静かな所を切り、大きさをそろえる（拍にぴったり合わせるため）。max（秒）より長い分は切る
-function trimBuf(buf, max) {
+// vowel：始めの母音だけにする（いちばん大きい所のあと、次の子音で息が止まって静かになる所で切る）
+function trimBuf(buf, max, vowel) {
   const d = buf.getChannelData(0), sr = buf.sampleRate; let pk = 0;
   for (let i = 0; i < d.length; i++) pk = Math.max(pk, Math.abs(d[i]));
   if (pk < 0.004) return null;   // ほとんど鳴っていない
   let a = 0, z = d.length - 1; while (Math.abs(d[a]) < pk * 0.04) a++; while (Math.abs(d[z]) < pk * 0.03) z--;
   a = Math.max(0, a - Math.floor(sr * 0.004));
+  if (vowel) {
+    const w = Math.floor(sr * 0.01), e = []; for (let i = a; i + w <= z; i += w) { let q = 0; for (let k = 0; k < w; k++) q += d[i + k] * d[i + k]; e.push(Math.sqrt(q / w)); }
+    let k = e.indexOf(Math.max(...e.slice(0, 40))); const top = e[k]; while (k < e.length && e[k] > top * 0.18) k++;
+    z = Math.min(z, a + k * w);
+  }
   const n = Math.min(z - a + 1, Math.floor(sr * (max || 9))); if (n < sr * 0.02) return null;
   const out = A.unlock().createBuffer(1, n, sr), o = out.getChannelData(0), f = Math.min(Math.floor(sr * 0.03), n >> 1), g = Math.min(8, 0.95 / pk);
   for (let i = 0; i < n; i++) o[i] = d[a + i] * g * Math.min(1, (n - i) / f);
@@ -1607,17 +1613,17 @@ function trimBuf(buf, max) {
 }
 const sndBufs = new Map();
 function demoBuf(f) { const c = A.unlock(), b = c.createBuffer(1, Math.floor(c.sampleRate * 0.2), c.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = 0.2 * Math.sin(i / c.sampleRate * 6.283 * f); return b; }
-async function cutBuf(text, max) {
-  const v = usVoice(), key = v + '|' + text;
+async function cutBuf(text, max, sp, vowel) {
+  const v = usVoice(), key = [v, sp || 0, vowel ? 'v' : '', text].join('|');
   if (sndBufs.has(key)) return sndBufs.get(key);
-  const b = DEMO ? demoBuf(440) : trimBuf(await voiceBuf(text, 0, v), max);
+  const b = DEMO ? demoBuf(440) : trimBuf(await voiceBuf(text, sp || 0, v), max, vowel);
   if (b) sndBufs.set(key, b);
   return b;
 }
-// 1つの音だけの声：人の声の録音（b と or は録音が無いので、Azure の声）
+// 1つの音だけの声：人の声の録音か、Azure に短い言葉を読ませた声（sounds.js の PHONES）
 async function phoneBuf(name) {
   const ph = PHONES[name];
-  if (ph.say) return cutBuf(ph.say, ph.max);
+  if (ph.say) return cutBuf(ph.say, ph.max, ph.sp, ph.vowel);
   if (!sndBufs.has(ph.file)) {
     let ab; try { const res = await fetch(`${ph.file}?v=${MY_V}`); if (!res.ok) throw 0; ab = await res.arrayBuffer(); } catch (e) { throw new Error('音を読み込めませんでした。ネットにつながっているか確かめてください'); }
     sndBufs.set(ph.file, await decode(ab));
@@ -1778,8 +1784,8 @@ function sndEndView() {
 }
 
 // ── 🎵 A〜Zのリズム練習 ──
-// リズムの速さ（1分の拍の数）。40〜120 を5ずつ変えられ、機器に覚えておく（12/23 ユーザー「テンポは調整できるように」・版44。前は2つから選ぶだけだった）
-const TEMPO = { min: 40, max: 120, step: 5, def: 80 };
+// リズムの速さ（1分の拍の数）。90〜130 を5ずつ変えられ、機器に覚えておく（12/23 ユーザー。版44で40〜120、版46で90〜130に）
+const TEMPO = { min: 90, max: 130, step: 5, def: 90 };
 const tempo = () => clampInt(S.settings.tempo, TEMPO.min, TEMPO.max, TEMPO.def);
 const tempoBox = () => `<div class="tempo"><button data-s="tempo:-1" aria-label="テンポを遅くする" ${tempo() <= TEMPO.min ? 'disabled' : ''}>🐢 −</button><span>テンポ<b>${tempo()}</b></span><button data-s="tempo:1" aria-label="テンポを速くする" ${tempo() >= TEMPO.max ? 'disabled' : ''}>＋ 🐇</button></div>`;
 const SLOT = { name: [[0, 'name'], [2, 'snd'], [3, 'snd']], word: [[0, 'snd'], [1, 'snd'], [2, 'word']], snd: [[0, 'snd'], [1, 'snd'], [2, 'snd'], [3, 'snd']] };   // 4拍の、どこで何を鳴らすか
@@ -1845,6 +1851,11 @@ function rPause() {
   rBar(R.i); rDock();
 }
 function rJumpTo(i) { if (i < 0) return; rHush(); R.paused = true; R.i = i; rBar(i); rPlay(); }
+// 前の音（文字）の始めへ。最初の文字のときは、その始めから
+function rPrevSnd() {
+  const same = (x, y) => x.L === y.L && !!x.re === !!y.re, b = R.bars[R.shown], at = R.bars.findIndex((x) => x.L && (!b.L || same(x, b))), pv = R.bars[at - 1];
+  rJumpTo(pv && pv.L ? R.bars.findIndex((x) => same(x, pv)) : at);
+}
 function rNextSnd() {
   const b = R.bars[R.shown], j = R.bars.findIndex((x, i) => i > R.shown && x.L && (x.L !== b.L || !!x.re !== !!b.re));
   if (j < 0) rDone(); else rJumpTo(j);
@@ -1897,7 +1908,7 @@ function rDock() {
   const d = $('.dock'); if (!d) return;
   d.innerHTML = tempoBox() + (R.paused
     ? '<div class="note">止めているよ。コツをゆっくり読んでいいよ。</div><button class="btn main sdm" data-s="rplay">▶ つづける</button><button class="btn sub" data-s="rdone">ここで終わる</button>'
-    : '<div class="row"><button class="btn sub" data-s="rpause">⏸ 止める</button><button class="btn sub" data-s="rnext">次の音へ ▶</button></div>');
+    : '<div class="row sp3"><button class="btn sub" data-s="rprev">◀ 前の音へ</button><button class="btn sub" data-s="rpause">⏸ 止める</button><button class="btn sub" data-s="rnext">次の音へ ▶</button></div>');
   bindS(d); document.documentElement.style.setProperty('--dock', d.offsetHeight + 'px');
 }
 function rsetView() {
@@ -1956,6 +1967,7 @@ async function sAct(a, x) {
       case 'one': rStart([x]); break;
       case 'rplay': rPlay(); break;
       case 'rpause': rPause(); break;
+      case 'rprev': rPrevSnd(); break;
       case 'rnext': rNextSnd(); break;
       case 'rdone': rDone(); break;
       case 'lt': rJumpTo(R.bars.findIndex((b) => (x === '*' ? b.re : b.L === x))); break;

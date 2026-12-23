@@ -3,11 +3,18 @@
 // id（A〜Z・sh など）は記録の名前になるので、あとから変えない。
 'use strict';
 
-// ── 1つの音だけの声 ── 人の声の録音（sounds/名前.mp3。margo_heston さん・CC BY-NC 4.0。くわしくは sounds/README.md）
-// 版42〜44は Azure に発音記号で1つの音だけを作らせて短く切ったが、電子音のようで分かりにくかった（12/23 ユーザー・版45）
-// say：録音に無い音。Azure にこの言葉を読ませる（max：長さの上限・秒）
-window.PHONES = { b: { say: 'buh', max: 0.3 }, or: { say: 'or', max: 0.8 } };
-for (const n of 'a k d e f g h i j l m n o p q r s t u v w x y z sh ch th ng ee oo ar ay igh oh yoo'.split(' ')) window.PHONES[n] = { file: 'sounds/' + n + '.mp3' };
+// ── 1つの音だけの声 ── 2つの作り方がある（どちらも、自然に話した声から取る）
+//  ・say：Azure に短い言葉として読ませる（sp：1＝ゆっくり、max：長さの上限・秒）。vowel：単語の始めの母音だけを、次の t・tch で息が止まる所まで使う。
+//    「abc:」は文字の名前（A＝エイ など）
+//  ・file：人の声の録音（sounds/名前.mp3。margo_heston さん・CC BY-NC 4.0。くわしくは sounds/README.md）
+// 版42〜44は Azure に発音記号で1つの音だけを作らせ、電子音のようだった。版45は全部を録音にしたが、a・e・h・i・l・m・n・r・s・z は元の録音に電気の「ブーン」が
+// 混ざっていて、まだ電子音のようだった（12/23 ユーザー）。版46で、同じ雑音のある長い音を say に替えた（s は、雑音の無い「ks」の録音の s の所）
+window.PHONES = {
+  a: { say: 'at', vowel: true, sp: 1, max: 0.45 }, e: { say: 'etch', vowel: true, sp: 1, max: 0.45 }, i: { say: 'it', vowel: true, sp: 1, max: 0.45 },
+  b: { say: 'buh', max: 0.3 }, h: { say: 'huh', max: 0.35 }, l: { say: 'luh', max: 0.35 }, m: { say: 'muh', max: 0.35 }, n: { say: 'nuh', max: 0.35 }, r: { say: 'ruh', max: 0.35 }, z: { say: 'zuh', max: 0.35 },
+  or: { say: 'or', max: 0.8 }, ay: { say: 'abc:A', max: 0.8 }, ee: { say: 'abc:E', max: 0.8 }, igh: { say: 'abc:I', max: 0.8 }, oh: { say: 'abc:O', max: 0.8 }, yoo: { say: 'abc:U', max: 0.8 },
+};
+for (const n of 'k d f g j o p q s t u v w x y sh ch th ng oo ar'.split(' ')) window.PHONES[n] = { file: 'sounds/' + n + '.mp3' };
 
 // ── 🎵 A〜Zのリズム練習 ── snd：鳴らす音、ph：採点で見る音（発音記号）、k：読み方の手がかり
 window.LETTERS = {
