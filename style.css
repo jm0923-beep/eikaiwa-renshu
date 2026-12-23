@@ -293,3 +293,5 @@ textarea { height: 80px; resize: vertical; }
 .mini b { color: #0f172a; font-size: 17px; margin-left: 3px; }
 .bar.tr ~ .body .btn.main { background: #059669; box-shadow: 0 4px 0 #065f46; }
 .bar.tr ~ .body .btn.main:active { box-shadow: 0 1px 0 #065f46; }
+/* クラッカーの紙吹雪（版41）。下のボタンは押せるまま */
+#party { position: fixed; top: 0; left: 50%; transform: translateX(-50%); width: 100%; max-width: 480px; height: 100%; pointer-events: none; z-index: 15; }

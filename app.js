@@ -7,7 +7,7 @@
 
 const DEMO = /[?&]demo\b/.test(location.search);   // 確認用：キーなしで流れだけ動かす（点数はでたらめ）
 const STORE = DEMO ? 'eikaiwa.demo' : 'eikaiwa.v2';   // 試しモードのでたらめな点が、本物の記録に混ざらないように分ける（版29）
-const VERSION = '40（12/22）';   // 直したら index.html の ?v=（3つ）と sw.js の CACHE と一緒に上げる
+const VERSION = '41（12/23）';   // 直したら index.html の ?v=（3つ）と sw.js の CACHE と一緒に上げる
 
 // ───────── 小さな道具 ─────────
 const $ = (q) => document.querySelector(q);
@@ -347,6 +347,19 @@ function chime(ctx, out, kind, t) {
     [1047, 1319, 1568, 2093].forEach((f, i) => { const len = i === 3 ? 0.5 : 0.24; note('sine', i * 0.085, len, 0.2, f); note('sine', i * 0.085, len * 0.6, 0.05, f * 2); });
     return 0.76;
   }
+  if (kind === 'party') {   // クラッカー：「パンッ」を2つ（左・右。POP2 秒あと）＋「キラキラ♪」（版41）
+    const pop = (at, f) => {
+      const n = Math.floor(ctx.sampleRate * 0.22), b = ctx.createBuffer(1, n, ctx.sampleRate), d = b.getChannelData(0);
+      for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * 0.03));
+      const s = ctx.createBufferSource(), hp = ctx.createBiquadFilter(), g = ctx.createGain();
+      s.buffer = b; hp.type = 'highpass'; hp.frequency.value = f; g.gain.value = 0.36;
+      s.connect(hp); hp.connect(g); g.connect(out); s.start(t + at);
+      note('sine', at, 0.12, 0.22, 620, 160);
+    };
+    pop(0, 700); pop(POP2, 1000);
+    [2093, 2637, 3136, 2637, 3520, 4186].forEach((f, i) => note('sine', 0.5 + i * 0.09, 0.35, 0.05, f));
+    return 1.4;
+  }
   note('triangle', 0, 0.2, 0.26, 740, 587); note('triangle', 0.17, 0.42, 0.26, 622, 440, 11);
   return 0.6;
 }
@@ -360,6 +373,55 @@ async function sfx(kind, then) {
     if (A.ctx.state === 'running') { A.fx = A.ctx.createGain(); A.fx.connect(A.ctx.destination); len = chime(A.ctx, A.fx, kind, A.ctx.currentTime + 0.02); }
   } catch (e) { /* 鳴らなくても、画面で分かる */ }
   if (then) { await sleep(len * 1000); if (here()) then(); }
+}
+// ───────── クラッカー（12/23 ユーザーの希望・版41）：「今日の練習 おわり」の画面が開いたとき1回だけ ─────────
+// 紙吹雪は #app の外の canvas に描く（画面を描き直しても消えない・下のボタンは押せる）。画面を移ったら partyOff で消す
+const POP2 = 0.25;   // 右のクラッカーが、左より何秒あとに鳴るか（音と動きで同じ数を使う）
+function partyOff() { const c = $('#party'); if (c) c.remove(); }
+async function party() {
+  const v = V;
+  try { if (A.unlock().state !== 'running') await A.wake(1500); } catch (e) { /* 鳴らなくても、動きは出す */ }   // 音と動きをそろえるため、先に音の仕組みを起こす
+  if (V !== v) return;
+  partyOff(); sfx('party');
+  const c = document.createElement('canvas'), g = c.getContext('2d'); if (!g) return;
+  c.id = 'party'; document.body.appendChild(c);
+  const w = c.clientWidth, h = c.clientHeight, dpr = Math.min(3, window.devicePixelRatio || 1), y0 = h - 120, END = 3.2;
+  c.width = w * dpr; c.height = h * dpr; g.scale(dpr, dpr);
+  const rnd = (a, b) => a + Math.random() * (b - a), COL = ['#ef4444', '#f59e0b', '#facc15', '#22c55e', '#0ea5e9', '#a855f7', '#ec4899'];
+  const bits = [];
+  for (const side of [0, 1]) for (let i = 0; i < 65; i++) {
+    const an = rnd(0.85, 1.5), sp = rnd(0.7, 2.1) * h;   // 真ん中の上へ向けて飛び出す
+    bits.push({ at: side * POP2, x: side ? w - 44 : 44, y: y0 - 16, vx: Math.cos(an) * sp * (side ? -1 : 1) * 0.8, vy: -Math.sin(an) * sp, col: pick(COL), rib: i % 6 === 0, s: rnd(6, 11), r: rnd(0, 6.3), vr: rnd(-7, 7), ph: rnd(0, 6.3) });
+  }
+  let t0 = 0, last = 0;
+  const frame = (now) => {
+    if (!c.isConnected) return;
+    if (!t0) t0 = last = now;
+    const t = (now - t0) / 1000, gap = Math.min(1, (now - last) / 1000), steps = Math.max(1, Math.ceil(gap * 60)), dt = gap / steps; last = now;   // 描き直しが遅い機器でも、同じ速さで飛ぶように細かく分けて進める
+    if (t > END) { c.remove(); return; }
+    g.clearRect(0, 0, w, h);
+    const fade = Math.min(1, (END - t) / 0.7);
+    // クラッカー本体：はじけた瞬間に少し大きくなって、後ろへ下がる
+    g.font = '52px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    for (const side of [0, 1]) {
+      const k = t - side * POP2, kick = k > 0 ? Math.exp(-k * 9) : 0;
+      g.save(); g.globalAlpha = fade; g.translate(side ? w - 42 + kick * 8 : 42 - kick * 8, y0 + kick * 10); g.scale((side ? -1 : 1) * (1 + kick * 0.35), 1 + kick * 0.35); g.fillText('🎉', 0, 0); g.restore();
+    }
+    for (const b of bits) {
+      if (t < b.at) continue;
+      const k = Math.exp(-2.6 * dt);
+      for (let i = 0; i < steps; i++) { b.vx *= k; b.vy = b.vy * k + h * 0.85 * dt; b.x += (b.vx + Math.sin(t * 4 + b.ph) * 22) * dt; b.y += b.vy * dt; b.r += b.vr * dt; }
+      g.save(); g.globalAlpha = fade; g.translate(b.x, b.y); g.rotate(b.r);
+      if (b.rib) {   // リボン
+        g.strokeStyle = b.col; g.lineWidth = 3; g.lineCap = 'round'; g.beginPath();
+        for (let i = 0; i <= 12; i++) g.lineTo(i * 3 - 18, Math.sin(i * 0.9 + t * 8) * 4);
+        g.stroke();
+      } else { g.fillStyle = b.col; g.scale(1, Math.cos(t * 7 + b.ph)); g.fillRect(-b.s / 2, -b.s * 0.35, b.s, b.s * 0.7); }
+      g.restore();
+    }
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
 }
 // 画面が隠れたら、聞くのをやめてマイクを手放す
 document.addEventListener('visibilitychange', () => { if (document.hidden) { stopListen(); A.release(); } });
@@ -861,10 +923,11 @@ const PRAISE = { 3: ['かんぺき！', 'すごすぎる！', 'ネイティブ�
 let V = { name: 'who' };   // いまの画面
 let seen = { v: null, key: '', top: 0 };   // 同じ画面を描き直したとき、見ていた所へ戻すため（版29。すごろくの下のほうのマスを押すと、一番上へ戻っていた）
 function go(v) {
-  stopListen(); A.stopPlay();
+  stopListen(); A.stopPlay(); partyOff();
   if (newVer && (v.name === 'home' || v.name === 'who') && loadNew()) return;   // 新しい版が出ていたら、ここで読み直す（版21）
   if (v.name === 'home' || v.name === 'end') { const p = me(); v.arr = p ? takeArrivals(p) : []; }
   V = v; render();
+  if (v.name === 'end') party();
 }
 function render() {
   const p = me();
