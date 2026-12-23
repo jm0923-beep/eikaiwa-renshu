@@ -3,18 +3,24 @@
 // id（A〜Z・sh など）は記録の名前になるので、あとから変えない。
 'use strict';
 
-// ── 1つの音だけの声 ── 2つの作り方がある（どちらも、自然に話した声から取る）
-//  ・say：Azure に短い言葉として読ませる（sp：1＝ゆっくり、max：長さの上限・秒）。vowel：単語の始めの母音だけを、次の t・tch で息が止まる所まで使う。
-//    「abc:」は文字の名前（A＝エイ など）
-//  ・file：人の声の録音（sounds/名前.mp3。margo_heston さん・CC BY-NC 4.0。くわしくは sounds/README.md）
-// 版42〜44は Azure に発音記号で1つの音だけを作らせ、電子音のようだった。版45は全部を録音にしたが、a・e・h・i・l・m・n・r・s・z は元の録音に電気の「ブーン」が
-// 混ざっていて、まだ電子音のようだった（12/23 ユーザー）。版46で、同じ雑音のある長い音を say に替えた（s は、雑音の無い「ks」の録音の s の所）
+// ── 1つの音だけの声 ── Azure に短い言葉を自然に読ませて、必要な所だけを使う（say：言葉、sp：1＝ゆっくり、max：長さの上限・秒）
+//  ・cut: 'vowel'＝単語の始めの母音だけ（次の子音で息が止まる所まで）、'hiss'＝単語の終わりの息だけの音（wash の sh）、'nasal'＝単語の終わりの鼻の音（sing の ng）
+//  ・「abc:」は文字の名前（A＝エイ、R＝アー など）
+//  ・file：人の声の録音（sounds/名前.mp3。margo_heston さん・CC BY-NC 4.0。くわしくは sounds/README.md）。s はこれを使う。sh・x・ng は、うまく取り出せなかったときの代わり
+// 版42〜44は Azure に発音記号で1つの音だけを作らせ、電子音のようだった。版45の録音も、電気の「ブーン」が混ざった物は電子音のようだった（12/23 ユーザー）。
+// 版46で10個をこの形にして「大分良くなった」ので、版47で残りもそろえた
 window.PHONES = {
-  a: { say: 'at', vowel: true, sp: 1, max: 0.45 }, e: { say: 'etch', vowel: true, sp: 1, max: 0.45 }, i: { say: 'it', vowel: true, sp: 1, max: 0.45 },
-  b: { say: 'buh', max: 0.3 }, h: { say: 'huh', max: 0.35 }, l: { say: 'luh', max: 0.35 }, m: { say: 'muh', max: 0.35 }, n: { say: 'nuh', max: 0.35 }, r: { say: 'ruh', max: 0.35 }, z: { say: 'zuh', max: 0.35 },
-  or: { say: 'or', max: 0.8 }, ay: { say: 'abc:A', max: 0.8 }, ee: { say: 'abc:E', max: 0.8 }, igh: { say: 'abc:I', max: 0.8 }, oh: { say: 'abc:O', max: 0.8 }, yoo: { say: 'abc:U', max: 0.8 },
+  a: { say: 'at', cut: 'vowel', sp: 1, max: 0.45 }, e: { say: 'etch', cut: 'vowel', sp: 1, max: 0.45 }, i: { say: 'it', cut: 'vowel', sp: 1, max: 0.45 },
+  o: { say: 'ox', cut: 'vowel', sp: 1, max: 0.45 }, u: { say: 'up', cut: 'vowel', sp: 1, max: 0.45 },
+  b: { say: 'buh', max: 0.3 }, d: { say: 'duh', max: 0.3 }, g: { say: 'guh', max: 0.3 }, k: { say: 'kuh', max: 0.3 }, p: { say: 'puh', max: 0.3 }, t: { say: 'tuh', max: 0.3 },
+  j: { say: 'juh', max: 0.35 }, ch: { say: 'chuh', max: 0.35 }, q: { say: 'kwuh', max: 0.35 }, w: { say: 'wuh', max: 0.35 }, y: { say: 'yuh', max: 0.35 },
+  h: { say: 'huh', max: 0.35 }, l: { say: 'luh', max: 0.35 }, m: { say: 'muh', max: 0.35 }, n: { say: 'nuh', max: 0.35 }, r: { say: 'ruh', max: 0.35 }, z: { say: 'zuh', max: 0.35 },
+  f: { say: 'fuh', max: 0.35 }, v: { say: 'vuh', max: 0.35 }, th: { say: 'thud', max: 0.35 },   // thuh は the（にごる音）に読まれるおそれがあるので thud の始め
+  s: { file: 'sounds/s.mp3' }, sh: { say: 'wash', cut: 'hiss', sp: 1, max: 0.5, file: 'sounds/sh.mp3' }, x: { say: 'box', cut: 'hiss', sp: 1, max: 0.5, file: 'sounds/x.mp3' },
+  ng: { say: 'sing', cut: 'nasal', sp: 1, max: 0.6, file: 'sounds/ng.mp3' },
+  oo: { say: 'ooh', max: 0.7 }, ar: { say: 'abc:R', max: 0.8 }, or: { say: 'or', max: 0.8 },
+  ay: { say: 'abc:A', max: 0.8 }, ee: { say: 'abc:E', max: 0.8 }, igh: { say: 'abc:I', max: 0.8 }, oh: { say: 'abc:O', max: 0.8 }, yoo: { say: 'abc:U', max: 0.8 },
 };
-for (const n of 'k d f g j o p q s t u v w x y sh ch th ng oo ar'.split(' ')) window.PHONES[n] = { file: 'sounds/' + n + '.mp3' };
 
 // ── 🎵 A〜Zのリズム練習 ── snd：鳴らす音、ph：採点で見る音（発音記号）、k：読み方の手がかり
 window.LETTERS = {

@@ -7,7 +7,7 @@
 
 const DEMO = /[?&]demo\b/.test(location.search);   // 確認用：キーなしで流れだけ動かす（点数はでたらめ）
 const STORE = DEMO ? 'eikaiwa.demo' : 'eikaiwa.v2';   // 試しモードのでたらめな点が、本物の記録に混ざらないように分ける（版29）
-const VERSION = '46（12/23）';   // 直したら index.html の ?v=（4つ）と sw.js の CACHE と一緒に上げる
+const VERSION = '47（12/23）';   // 直したら index.html の ?v=（4つ）と sw.js の CACHE と一緒に上げる
 
 // ───────── 小さな道具 ─────────
 const $ = (q) => document.querySelector(q);
@@ -1594,36 +1594,50 @@ const sayAt = (w, slow) => `data-say="${esc(plain(w))}" data-voice="${usVoice()}
 
 // ── 1つの音だけの声 ──
 // Azure の声の、前後の静かな所を切り、大きさをそろえる（拍にぴったり合わせるため）。max（秒）より長い分は切る
-// vowel：始めの母音だけにする（いちばん大きい所のあと、次の子音で息が止まって静かになる所で切る）
-function trimBuf(buf, max, vowel) {
-  const d = buf.getChannelData(0), sr = buf.sampleRate; let pk = 0;
+// 単語の終わりの、息だけの音（hiss）か鼻の音（nasal）の始まる所。声のある所は波がなめらか（r が小さい）、息の音は細かい（r が大きい）。鼻の音は母音よりなめらか
+function tailAt(d, sr, cut) {
+  const w = Math.floor(sr * 0.01), k = sr / 24000, f = [];
+  for (let i = 1; i + w <= d.length; i += w) { let q = 0, u = 0; for (let j = 0; j < w; j++) { q += d[i + j] ** 2; u += (d[i + j] - d[i + j - 1]) ** 2; } f.push({ i, e: Math.sqrt(q / w), r: k * Math.sqrt(u / (q + 1e-12)) }); }
+  const pk = Math.max(...f.filter((x) => x.r < 0.4).map((x) => x.e)), v = f.filter((x) => x.r < 0.4 && x.e > pk * 0.02); if (!v.length) return -1;
+  if (cut === 'hiss') {   // 母音のあとの、いちばん大きい息の音から前へさかのぼり、声が残っている所の次から
+    const p = f.findIndex((x) => x.e === pk), h = f.slice(p).filter((x) => x.r > 0.6); if (!h.length) return -1;
+    let k = f.indexOf(h.reduce((m, x) => (x.e > m.e ? x : m))); while (k > p && !(f[k].r < 0.4 && f[k].e > pk * 0.004)) k--;
+    return f[k].i + w;
+  }
+  const loud = v.filter((x) => x.e > pk * 0.1), top = Math.max(...loud.map((x) => x.r)) * 0.6, last = loud.filter((x) => x.r >= top).pop();
+  return last.i + w;
+}
+// cut：'vowel'＝始めの母音だけにする（いちばん大きい所のあと、次の子音で息が止まって静かになる所で切る）、'hiss'・'nasal'＝終わりの音だけにする
+function trimBuf(buf, max, cut) {
+  let d = buf.getChannelData(0); const sr = buf.sampleRate;
+  if (cut === 'hiss' || cut === 'nasal') { const t = tailAt(d, sr, cut); if (t < 0 || t > d.length - sr * 0.08) return null; d = d.subarray(t); } let pk = 0;
   for (let i = 0; i < d.length; i++) pk = Math.max(pk, Math.abs(d[i]));
   if (pk < 0.004) return null;   // ほとんど鳴っていない
   let a = 0, z = d.length - 1; while (Math.abs(d[a]) < pk * 0.04) a++; while (Math.abs(d[z]) < pk * 0.03) z--;
   a = Math.max(0, a - Math.floor(sr * 0.004));
-  if (vowel) {
+  if (cut === 'vowel') {
     const w = Math.floor(sr * 0.01), e = []; for (let i = a; i + w <= z; i += w) { let q = 0; for (let k = 0; k < w; k++) q += d[i + k] * d[i + k]; e.push(Math.sqrt(q / w)); }
     let k = e.indexOf(Math.max(...e.slice(0, 40))); const top = e[k]; while (k < e.length && e[k] > top * 0.18) k++;
     z = Math.min(z, a + k * w);
   }
-  const n = Math.min(z - a + 1, Math.floor(sr * (max || 9))); if (n < sr * 0.02) return null;
+  const n = Math.min(z - a + 1, Math.floor(sr * (max || 9))); if (n < sr * (cut ? 0.08 : 0.02)) return null;
   const out = A.unlock().createBuffer(1, n, sr), o = out.getChannelData(0), f = Math.min(Math.floor(sr * 0.03), n >> 1), g = Math.min(8, 0.95 / pk);
-  for (let i = 0; i < n; i++) o[i] = d[a + i] * g * Math.min(1, (n - i) / f);
+  for (let i = 0; i < n; i++) o[i] = d[a + i] * g * Math.min(1, (n - i) / f, cut === 'nasal' ? i / f : 1);
   return out;
 }
 const sndBufs = new Map();
 function demoBuf(f) { const c = A.unlock(), b = c.createBuffer(1, Math.floor(c.sampleRate * 0.2), c.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = 0.2 * Math.sin(i / c.sampleRate * 6.283 * f); return b; }
-async function cutBuf(text, max, sp, vowel) {
-  const v = usVoice(), key = [v, sp || 0, vowel ? 'v' : '', text].join('|');
+async function cutBuf(text, max, sp, cut) {
+  const v = usVoice(), key = [v, sp || 0, cut || '', text].join('|');
   if (sndBufs.has(key)) return sndBufs.get(key);
-  const b = DEMO ? demoBuf(440) : trimBuf(await voiceBuf(text, sp || 0, v), max, vowel);
+  const b = DEMO ? demoBuf(440) : trimBuf(await voiceBuf(text, sp || 0, v), max, cut);
   if (b) sndBufs.set(key, b);
   return b;
 }
-// 1つの音だけの声：人の声の録音か、Azure に短い言葉を読ませた声（sounds.js の PHONES）
+// 1つの音だけの声：Azure に短い言葉を読ませて、必要な所だけを使う（sounds.js の PHONES）
 async function phoneBuf(name) {
   const ph = PHONES[name];
-  if (ph.say) return cutBuf(ph.say, ph.max, ph.sp, ph.vowel);
+  if (ph.say) { const b = await cutBuf(ph.say, ph.max, ph.sp, ph.cut); if (b || !ph.file) return b; }   // うまく取り出せなければ、録音で
   if (!sndBufs.has(ph.file)) {
     let ab; try { const res = await fetch(`${ph.file}?v=${MY_V}`); if (!res.ok) throw 0; ab = await res.arrayBuffer(); } catch (e) { throw new Error('音を読み込めませんでした。ネットにつながっているか確かめてください'); }
     sndBufs.set(ph.file, await decode(ab));
