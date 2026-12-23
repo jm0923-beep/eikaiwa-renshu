@@ -7,7 +7,7 @@
 
 const DEMO = /[?&]demo\b/.test(location.search);   // 確認用：キーなしで流れだけ動かす（点数はでたらめ）
 const STORE = DEMO ? 'eikaiwa.demo' : 'eikaiwa.v2';   // 試しモードのでたらめな点が、本物の記録に混ざらないように分ける（版29）
-const VERSION = '42（12/23）';   // 直したら index.html の ?v=（4つ）と sw.js の CACHE と一緒に上げる
+const VERSION = '43（12/23）';   // 直したら index.html の ?v=（4つ）と sw.js の CACHE と一緒に上げる
 
 // ───────── 小さな道具 ─────────
 const $ = (q) => document.querySelector(q);
@@ -1600,7 +1600,7 @@ function trimBuf(buf, max) {
   let a = 0, z = d.length - 1; while (Math.abs(d[a]) < pk * 0.04) a++; while (Math.abs(d[z]) < pk * 0.03) z--;
   a = Math.max(0, a - Math.floor(sr * 0.004));
   const n = Math.min(z - a + 1, Math.floor(sr * (max || 9))); if (n < sr * 0.02) return null;
-  const out = A.unlock().createBuffer(1, n, sr), o = out.getChannelData(0), f = Math.min(Math.floor(sr * 0.03), n >> 1), g = Math.min(8, 0.8 / pk);
+  const out = A.unlock().createBuffer(1, n, sr), o = out.getChannelData(0), f = Math.min(Math.floor(sr * 0.03), n >> 1), g = Math.min(8, 0.95 / pk);
   for (let i = 0; i < n; i++) o[i] = d[a + i] * g * Math.min(1, (n - i) / f);
   return out;
 }
@@ -1809,11 +1809,6 @@ async function rLoad(r) {
     }
   } catch (e) { if (R === r) { rPause(); toast(e.message || String(e), 6000); } } finally { r.loading = false; }
 }
-function rTone(o, t, f0, f1, len, vol, type) {
-  const a = A.ctx, s = a.createOscillator(), g = a.createGain(); s.type = type || 'sine';
-  s.frequency.setValueAtTime(f0, t); s.frequency.exponentialRampToValueAtTime(f1, t + len);
-  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + len); s.connect(g); g.connect(o); s.start(t); s.stop(t + len + 0.02);
-}
 let noiseBuf = null;
 function rHiss(o, t, type, f, q, len, vol) {
   const a = A.ctx; if (!noiseBuf) { noiseBuf = a.createBuffer(1, a.sampleRate, a.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
@@ -1821,12 +1816,9 @@ function rHiss(o, t, type, f, q, len, vol) {
   g.gain.setValueAtTime(vol, t); g.gain.setValueAtTime(vol, t + len * 0.6); g.gain.linearRampToValueAtTime(0.0001, t + len);
   s.connect(fl); fl.connect(g); g.connect(o); s.start(t, Math.random() * 0.4, len + 0.02);
 }
-const BASS = [131, 98, 110, 87];
-function rDrum(o, t, beat, bar) {
-  const h = 30 / BPM[rSpeed];
-  if (beat % 2 === 0) { rTone(o, t, 150, 45, 0.16, 0.22); rTone(o, t, BASS[bar % 4], BASS[bar % 4] * 0.99, 0.4, 0.09, 'triangle'); } else rHiss(o, t, 'bandpass', 1900, 0.8, 0.08, 0.14);
-  rHiss(o, t, 'highpass', 7500, 0.5, 0.03, 0.06); rHiss(o, t + h, 'highpass', 7500, 0.5, 0.03, 0.04);
-}
+// 拍の音：小さな「コツ」（1拍目だけ少し高い）。鳴らすのは、始めの合図と言う番だけ。
+// 版42は太鼓・低い音・シャカシャカをお手本と同じ拍で鳴らしたので、短い音（b・k など）が隠れた（12/23 ユーザー「電子音が強く、発音がわかりにくい」・版43）
+const rTick1 = (o, t, beat) => rHiss(o, t, 'bandpass', beat ? 1100 : 1700, 5, 0.03, 0.5);
 function rStart(ls) {
   if (!hasAzure()) { toast('お手本の声には Azure のキーが要ります（おとなの設定）'); return; }
   go({ name: 'rhythm', ls });
@@ -1838,7 +1830,7 @@ async function rPlay() {
   r.paused = false; rDock(); rLoad(r);
   if (!(await A.wake(1500)) && R === r) { r.paused = true; rDock(); toast('音が止まっています。もう一度「つづける」を押してね'); return; }
   if (R !== r || r.paused || r.out) return;
-  Object.assign(r, { beat: 0, q: [], out: A.ctx.createGain() }); r.out.gain.value = 0.8; r.out.connect(A.ctx.destination);
+  Object.assign(r, { beat: 0, q: [], out: A.ctx.createGain() }); r.out.gain.value = 1; r.out.connect(A.ctx.destination);
   r.next = A.ctx.currentTime + 0.25; clearInterval(r.id); r.id = setInterval(rTick, 25);
 }
 function rHush() { if (!R) return; clearInterval(R.id); if (R.out) { R.out.disconnect(); R.out = null; } R.q = []; }
@@ -1867,7 +1859,7 @@ function rTick() {
   while (R.i < R.bars.length && R.next < now + 0.7) {
     const b = R.bars[R.i], i = R.i, n = R.beat, t = R.next, z = b.t === 'l' ? letterBufs.get(lbKey(b.L)) : null;
     if (b.t === 'l' && n === 0 && !z) { R.next = Math.max(R.next, now + 0.3); if (!R.q.length) rNote('🔊 声を用意しているよ…'); break; }   // まだ声ができていなければ、できるまで待つ
-    rDrum(R.out, t, n, i);
+    if (b.t !== 'l') rTick1(R.out, t, n);   // 聞く番は、お手本の声だけにする
     R.q.push([t, () => rBeat(i, n)]);
     const s = z && SLOT[b.k].find((x) => x[0] === n);
     if (s && z[s[1]]) { const src = A.ctx.createBufferSource(); src.buffer = z[s[1]]; src.connect(R.out); src.start(t); }
