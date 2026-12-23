@@ -7,7 +7,7 @@
 
 const DEMO = /[?&]demo\b/.test(location.search);   // 確認用：キーなしで流れだけ動かす（点数はでたらめ）
 const STORE = DEMO ? 'eikaiwa.demo' : 'eikaiwa.v2';   // 試しモードのでたらめな点が、本物の記録に混ざらないように分ける（版29）
-const VERSION = '48（12/23）';   // 直したら index.html の ?v=（4つ）と sw.js の CACHE と一緒に上げる
+const VERSION = '49（12/23）';   // 直したら index.html の ?v=（3つ）と sw.js の CACHE と一緒に上げる
 
 // ───────── 小さな道具 ─────────
 const $ = (q) => document.querySelector(q);
@@ -43,7 +43,7 @@ const numWord = (n) => NUMW[n] || (n > 20 && n < 100 ? TENS[Math.floor(n / 10)] 
 
 // ───────── 保存 ─────────
 // S = { settings: {azureKey, azureRegion, voice, depart, cur}, people: [人] }
-// 人 = { id, name, icon, en, age, kid, level, stars, road, cards: {カードid: {lv, due, n}}, talks: {ステップid: {lv, due}}, days: {日付: {stars, n}}, snd: 音の練習（下の節） }
+// 人 = { id, name, icon, en, age, kid, level, stars, road, cards: {カードid: {lv, due, n}}, talks: {ステップid: {lv, due}}, days: {日付: {stars, n}} }
 //   settings.trip = {days, bags, hotel, addr}（旅の予定・版31）、人の tour = {done, v}（香港の旅で終わった場面と、前に出した言い方）
 //   stars は半分（0.5）も入る（版28）。road は、すごろくで「着いた！」をもう見せたマスの番号（子どもだけ。まだなら無い）
 const S = loadStore();
@@ -424,7 +424,7 @@ async function party() {
   requestAnimationFrame(frame);
 }
 // 画面が隠れたら、聞くのをやめてマイクを手放す
-document.addEventListener('visibilitychange', () => { if (document.hidden) { stopListen(); A.release(); rPause(); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { stopListen(); A.release(); } });
 // 押したとき（iPhone は指を離したとき）に音の仕組みを起こす。止まっていても、次に押せば戻る
 for (const ev of ['pointerdown', 'touchend', 'click', 'keydown']) document.addEventListener(ev, () => A.unlock(), { capture: true, passive: true });
 
@@ -535,10 +535,8 @@ function dropSynth() { if (synObj) { const s = synObj; synObj = null; try { s.cl
 function synthOnce(text, sp, voice) {
   const syn = synthesizer();
   const lang = voice.split('-').slice(0, 2).join('-');
-  // abc:（文字）＝文字の名前（音の練習・版42）
-  const inner = text.startsWith('abc:') ? `<say-as interpret-as="characters">${esc(text.slice(4))}</say-as>` : esc(text);
   const ssml = `<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="${lang}"><voice name="${voice}">` +
-    `<prosody rate="${RATE[sp]}">${inner}</prosody></voice></speak>`;
+    `<prosody rate="${RATE[sp]}">${esc(text)}</prosody></voice></speak>`;
   return new Promise((res, rej) => {
     let done = false;
     const fin = (err, ab) => { if (done) return; done = true; clearTimeout(t); if (err) { if (synObj === syn) dropSynth(); rej(err); } else res(ab); };
@@ -925,7 +923,7 @@ const PRAISE = { 3: ['かんぺき！', 'すごすぎる！', 'ネイティブ�
 let V = { name: 'who' };   // いまの画面
 let seen = { v: null, key: '', top: 0 };   // 同じ画面を描き直したとき、見ていた所へ戻すため（版29。すごろくの下のほうのマスを押すと、一番上へ戻っていた）
 function go(v) {
-  stopListen(); A.stopPlay(); partyOff(); rStop();
+  stopListen(); A.stopPlay(); partyOff();
   if (newVer && (v.name === 'home' || v.name === 'who') && loadNew()) return;   // 新しい版が出ていたら、ここで読み直す（版21）
   if (v.name === 'home' || v.name === 'end') { const p = me(); v.arr = p ? takeArrivals(p) : []; }
   V = v; render();
@@ -934,8 +932,7 @@ function go(v) {
 function render() {
   const p = me();
   if (!p && !['who', 'settings', 'person'].includes(V.name)) V = { name: 'who' };
-  const html = { who: whoView, home: homeView, run: runView, end: endView, trip: tripView, settings: settingsView, person: personView, road: roadView, tour: tourView, scene: sceneView, tourEnd: tourEndView,
-    sound: soundView, lesson: lessonView, sndEnd: sndEndView, rset: rsetView, rhythm: rhythmView, rend: rendView, sndWord: sndWordView }[V.name]();
+  const html = { who: whoView, home: homeView, run: runView, end: endView, trip: tripView, settings: settingsView, person: personView, road: roadView, tour: tourView, scene: sceneView, tourEnd: tourEndView }[V.name]();
   const it = V.name === 'run' ? curItem() : null, old = $('.body');
   const key = [V.name, V.scene || '', V.i || 0, it ? it.stage + (it.res ? 1 : 0) + (it.type === 'tour' ? it.pos + it.phase : '') : ''].join('|');
   if (seen.v !== V || seen.key !== key) seen = { v: V, key, top: 0 }; else if (old) seen.top = old.scrollTop;
@@ -957,8 +954,8 @@ const backBtn = (act = 'home', label = '＜') => `<button data-act="${act}">${la
 // 版27〜31 は「次へ」を中身の上に浮かせて止めていたので、マイクなどにかぶさって見えにくかった（12/22 ユーザー・版32）
 const page = (main, dock = '', cls = '') => `<div class="body ${cls}${dock ? ' wd' : ''}">${main}</div>${dock ? `<div class="dock">${dock}</div>` : ''}`;
 // 下のタブ（12/22 ユーザーが選んだ案B・版36。前は1つのホームに両方の練習が並び、「香港への道」がどちらの練習か分からなかった）
-// 色も分ける：言葉の練習＝青、音の練習＝ピンク（帯の sd・版42）、香港の旅＝緑（帯の tr）、旅行中に使う＝黄（帯の us）。練習中・終わりの画面の帯も同じ色にする
-const TABS = [['home', 'w', '📘', '言葉の練習'], ['sound', 's', '🔤', '音の練習'], ['tour', 't', '✈️', '香港の旅'], ['trip', 'u', '🧳', '旅行中に使う']];
+// 色も分ける：言葉の練習＝青、香港の旅＝緑（帯の tr）、旅行中に使う＝黄（帯の us）。練習中・終わりの画面の帯も同じ色にする
+const TABS = [['home', 'w', '📘', '言葉の練習'], ['tour', 't', '✈️', '香港の旅'], ['trip', 'u', '🧳', '旅行中に使う']];
 const tabbar = (on) => `<div class="tabbar">${TABS.map(([a, c, e, n]) => `<button class="${c} ${a === on ? 'on' : ''}" data-act="${a}" ${a === on ? 'aria-current="page"' : ''}><span>${e}</span>${n}</button>`).join('')}</div>`;
 const whoName = (p) => `<small class="pn">${esc(p.icon)} ${esc(p.name)}さん</small>`;
 const progress = (i, n) => `<div class="prog"><i style="width:${Math.round(100 * i / Math.max(1, n))}%"></i></div>`;
@@ -1030,7 +1027,6 @@ const curItem = () => V.q && V.q[V.i];
 function freshState(o) { return Object.assign({ stage: 'think', hint: 0, kana: false, res: null, judge: null, comment: '', focus: null, tries: 0, passed: false, stars: 0, mine: null, revealed: false, ask: null, miss: 0 }, o || {}); }
 // いま発音する対象：{st: 状態をしまう所, c: カード}
 function target() {
-  if (V.sub) return { st: V.sub, c: V.card, snd: true, voice: usVoice() };   // 音の練習（版42）
   const it = curItem(); if (!it) return null;
   const p = me();
   if (it.type === 'tour') {
@@ -1553,7 +1549,6 @@ function settingsView() {
       <textarea id="xfer" placeholder="ここに貼りつけて「取り込む」"></textarea>
     </div>
     <button class="btn" data-act="saveSettings">保存して戻る</button>
-    <div class="small center">「音の練習」の1つの音だけの声の一部：<a href="https://freesound.org/people/margo_heston/packs/12249/" target="_blank" rel="noopener">English Phonemes</a>（margo_heston さん）・<a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noopener">CC BY-NC 4.0</a>・雑音と長さを整えて使用</div>
     <div class="small center">版：${VERSION}</div>
   </div>`;
 }
@@ -1576,428 +1571,6 @@ function personView() {
       <div class="small">${p.kid ? '「香港めぐりすごろく」も最初のマスに戻ります。' : ''}覚えた言葉・続けた日数・「香港の旅」の✅は残ります。</div>
       <button class="btn sub" data-act="resetPerson" data-sure="0">記録を消して最初から</button><button class="btn sub red" data-act="delPerson" data-sure="0">この人を消す</button>` : ''}
   </div>`;
-}
-
-// ───────── 🔤 音の練習（フォニックス・12/23 ユーザー・版42。中身は sounds.js） ─────────
-// 香港・旅行とは切り離した、純粋な英語の発音練習（アメリカ英語）。2つある：
-//  ・🎵 A〜Zのリズム練習：リズムに合わせて聞く番・言う番をくり返す（rset → rhythm → rend → sndWord）。リズム中はマイクも採点も使わず、星も付けない
-//  ・🔤 2文字の音など：1つの音を7画面で（lesson。音を知る・聞き分け3問・つなげて読む・言ってみる・文の中で言う → sndEnd）
-// 人の記録 snd = {az: {まとまりの番号: 日付}, ls: {音のid: {d: 日付, ok: 言えた, due: もう一度出す日}}}
-const PHONES = window.PHONES || {}, LETTERS = window.LETTERS || {}, LETTER_SETS = window.LETTER_SETS || [], LESSONS = window.LESSONS || [], MOUTHS = window.MOUTHS || {};
-const LESSON = {}; for (const g of LESSONS) for (const l of g.items) LESSON[l.id] = l;
-const sndRec = (p) => { p.snd = p.snd || {}; p.snd.az = p.snd.az || {}; p.snd.ls = p.snd.ls || {}; return p.snd; };
-const usVoice = () => (/^en-US/.test(S.settings.voice) ? S.settings.voice : 'en-US-JennyNeural');   // 発音記号の指定と採点はアメリカ英語なので、お手本もそろえる
-const HEAR_V = [['en-US-JennyNeural', '女性'], ['en-US-GuyNeural', '男性'], ['en-US-AnaNeural', '子ども']];   // 聞き分けは、1問ごとに違う人の声
-const plain = (w) => w.replace(/[[\]]/g, '');
-const hlw = (w) => esc(w).replace(/\[(.+?)\]/g, '<span class="hl">$1</span>');
-const sayAt = (w, slow) => `data-say="${esc(plain(w))}" data-voice="${usVoice()}"${slow ? ' data-slow="1"' : ''}`;
-
-// ── 1つの音だけの声 ──
-// Azure の声の、前後の静かな所を切り、大きさをそろえる（拍にぴったり合わせるため）。max（秒）より長い分は切る
-// 単語の終わりの、息だけの音（hiss）か鼻の音（nasal）の始まる所。声のある所は波がなめらか（r が小さい）、息の音は細かい（r が大きい）。鼻の音は母音よりなめらか
-function tailAt(d, sr, cut) {
-  const w = Math.floor(sr * 0.01), k = sr / 24000, f = [];
-  for (let i = 1; i + w <= d.length; i += w) { let q = 0, u = 0; for (let j = 0; j < w; j++) { q += d[i + j] ** 2; u += (d[i + j] - d[i + j - 1]) ** 2; } f.push({ i, e: Math.sqrt(q / w), r: k * Math.sqrt(u / (q + 1e-12)) }); }
-  const pk = Math.max(...f.filter((x) => x.r < 0.4).map((x) => x.e)), v = f.filter((x) => x.r < 0.4 && x.e > pk * 0.02); if (!v.length) return -1;
-  if (cut === 'hiss') {   // 母音のあとの、いちばん大きい息の音から前へさかのぼり、声が残っている所の次から
-    const p = f.findIndex((x) => x.e === pk), h = f.slice(p).filter((x) => x.r > 0.6); if (!h.length) return -1;
-    let k = f.indexOf(h.reduce((m, x) => (x.e > m.e ? x : m))); while (k > p && !(f[k].r < 0.4 && f[k].e > pk * 0.004)) k--;
-    return f[k].i + w;
-  }
-  const loud = v.filter((x) => x.e > pk * 0.1), top = Math.max(...loud.map((x) => x.r)) * 0.6, last = loud.filter((x) => x.r >= top).pop();
-  return last.i + w;
-}
-// cut：'vowel'＝始めの母音だけにする（いちばん大きい所のあと、次の子音で息が止まって静かになる所で切る）、'hiss'・'nasal'＝終わりの音だけにする
-function trimBuf(buf, max, cut) {
-  let d = buf.getChannelData(0); const sr = buf.sampleRate;
-  if (cut === 'hiss' || cut === 'nasal') { const t = tailAt(d, sr, cut); if (t < 0 || t > d.length - sr * 0.08) return null; d = d.subarray(t); } let pk = 0;
-  for (let i = 0; i < d.length; i++) pk = Math.max(pk, Math.abs(d[i]));
-  if (pk < 0.004) return null;   // ほとんど鳴っていない
-  let a = 0, z = d.length - 1; while (Math.abs(d[a]) < pk * 0.04) a++; while (Math.abs(d[z]) < pk * 0.03) z--;
-  a = Math.max(0, a - Math.floor(sr * 0.004));
-  if (cut === 'vowel') {
-    const w = Math.floor(sr * 0.01), e = []; for (let i = a; i + w <= z; i += w) { let q = 0; for (let k = 0; k < w; k++) q += d[i + k] * d[i + k]; e.push(Math.sqrt(q / w)); }
-    let k = e.indexOf(Math.max(...e.slice(0, 40))); const top = e[k]; while (k < e.length && e[k] > top * 0.18) k++;
-    z = Math.min(z, a + k * w);
-  }
-  const n = Math.min(z - a + 1, Math.floor(sr * (max || 9))); if (n < sr * (cut ? 0.08 : 0.02)) return null;
-  const out = A.unlock().createBuffer(1, n, sr), o = out.getChannelData(0), f = Math.min(Math.floor(sr * 0.03), n >> 1), g = Math.min(8, 0.95 / pk);
-  for (let i = 0; i < n; i++) o[i] = d[a + i] * g * Math.min(1, (n - i) / f, cut === 'nasal' ? i / f : 1);
-  return out;
-}
-const sndBufs = new Map();
-function demoBuf(f) { const c = A.unlock(), b = c.createBuffer(1, Math.floor(c.sampleRate * 0.2), c.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = 0.2 * Math.sin(i / c.sampleRate * 6.283 * f); return b; }
-async function cutBuf(text, max, sp, cut) {
-  const v = usVoice(), key = [v, sp || 0, cut || '', text].join('|');
-  if (sndBufs.has(key)) return sndBufs.get(key);
-  const b = DEMO ? demoBuf(440) : trimBuf(await voiceBuf(text, sp || 0, v), max, cut);
-  if (b) sndBufs.set(key, b);
-  return b;
-}
-// 1つの音だけの声：Azure に短い言葉を読ませて、必要な所だけを使う（sounds.js の PHONES）
-async function phoneBuf(name) {
-  const ph = PHONES[name];
-  if (ph.say) { const b = await cutBuf(ph.say, ph.max, ph.sp, ph.cut); if (b || !ph.file) return b; }   // うまく取り出せなければ、録音で
-  if (!sndBufs.has(ph.file)) {
-    let ab; try { const res = await fetch(`${ph.file}?v=${MY_V}`); if (!res.ok) throw 0; ab = await res.arrayBuffer(); } catch (e) { throw new Error('音を読み込めませんでした。ネットにつながっているか確かめてください'); }
-    sndBufs.set(ph.file, await decode(ab));
-  }
-  return sndBufs.get(ph.file);
-}
-async function playPhone(name) {
-  A.unlock(); const seq = ++A.seq, b = await phoneBuf(name);
-  if (seq !== A.seq || !b) return;
-  if (A.ctx.state !== 'running') { await A.wake(1500); if (seq !== A.seq) return; }
-  A.play(b);
-}
-
-// ── 採点：今日の音を中心に見る ──
-// 印（[ ]）の付いた単語の中から、今日の音の点を探す。返す物：単語ごとの {t: 印つきの文字, w: 測った単語, s: 今日の音の点（無ければ null）, bad: いちばん弱い音, rest: ほかの音の点}
-function soundWords(r, c) {
-  return tokens(c.w).map((t, i) => {
-    const w = r.words[i] || { acc: 0, err: 'Omission', ph: [] }, ph = w.ph || [];
-    if (!t.includes('[') || w.err === 'Omission') return { t, w, s: t.includes('[') ? 0 : null, rest: w.acc };
-    const at = []; for (let k = 0; k + c.ph.length <= ph.length; k++) if (c.ph.every((x, n) => phKey(ph[k + n].p) === phKey(x))) at.push(k);
-    if (!at.length) return { t, w, s: w.acc, rest: w.acc };   // 音の分け方が違ったときは、単語の点で見る
-    const k = /\]\W*$/.test(t) && t[0] !== '[' ? at[at.length - 1] : at[0], hit = ph.slice(k, k + c.ph.length), others = ph.filter((x) => !hit.includes(x));
-    const bad = hit.reduce((a, b) => (b.acc < a.acc ? b : a));
-    return { t, w, s: bad.acc, bad, rest: others.length ? Math.round(others.reduce((a, x) => a + x.acc, 0) / others.length) : bad.acc };
-  });
-}
-function soundJudge(r, p, c) {
-  const L = LEVELS[p.level] || LEVELS.easy, ws = soundWords(r, c), hit = ws.filter((x) => x.s != null);
-  const snd = Math.round(hit.reduce((a, x) => a + x.s, 0) / hit.length), low = hit.reduce((a, b) => (b.s < a.s ? b : a));
-  const min = Math.min(...ws.map((x) => (x.w.err === 'Omission' ? 0 : x.w.acc))), pt = snd * 0.6 + r.acc * 0.4;
-  const pass = snd >= L.pron && min >= L.word;
-  return { pass, min, L, ws, snd, low, stars: !pass ? 0 : pt >= 88 ? 3 : pt >= L.pron + 15 ? 2 : 1, s5: Math.min(5, Math.max(0.5, Math.round(pt / 10) / 2)) };
-}
-// 直す所は、今日の音の1つだけを言う（おとなの「くわしく」には、ほかの音も出す）
-function soundComment(r, j, c, kid) {
-  const om = j.ws.find((x) => x.w.err === 'Omission'), x = j.low, b = x.bad, name = `「${c.name}」`;
-  let s;
-  if (om) s = kid ? `「${plain(om.t).replace(/[^A-Za-z']/g, '')}」が聞こえなかったよ。飛ばさずに言ってみよう。` : `「${plain(om.t).replace(/[^A-Za-z']/g, '')}」が聞こえませんでした。飛ばさずに言ってみましょう。`;
-  else if (j.snd < 75 || j.snd < j.L.pron) {
-    const top = b && b.alt && b.alt[0] ? b.alt[0].split(':')[0] : '', heard = top && phKey(top) !== phKey(b.p) ? phName(top) : '', t = b && PH[phKey(b.p)];
-    const how = t ? (kid ? t.kid : t.tip) : (kid ? 'お手本をよく聞いて、口の形をまねしよう。' : 'お手本をよく聞いて、口の形をまねしましょう。');
-    s = kid ? (j.pass ? '上手！ もっと良くするなら：' : '') + (heard ? `${name}の音が、${heard} に近く聞こえたよ。` : `${name}の音をがんばろう。`) + how
-      : (j.pass ? 'よくできました！ もっと良くするなら：' : '') + (heard ? `${name}の音が、${heard} に近く聞こえました（${x.s}点）。` : `${name}の音が弱いです（${x.s}点）。`) + how;
-  } else if (!j.pass) s = kid ? `${name}の音は言えているよ。今度は、言葉ぜんぶをお手本に近づけよう。` : `${name}の音は言えています。単語全体を、お手本に近づけましょう。`;
-  else s = kid ? `${name}の音が、きれいに出ていたよ！` : `${name}の音が、きれいに出ていました。`;
-  const more = kid ? [] : problems(r).filter((q) => q.kind === 'ph' && !c.ph.some((y) => phKey(y) === phKey(q.p.p))).slice(0, 4).map((q) => `「${q.w}」の ${phName(q.p.p)} の音（${q.p.acc}点）：${(PH[phKey(q.p.p)] || {}).tip || 'お手本をゆっくり聞いて、まねしましょう。'}`);
-  return { comment: s, words: [], more };
-}
-const markCls = (n) => (n >= 75 ? 'ok' : n >= 55 ? 'mid' : 'ng');
-const soundMarks = (ws) => ws.map((x) => `<span class="w" ${sayAt(x.t.replace(/[^A-Za-z'[\]]/g, ''), true)}>${x.w.err === 'Omission' ? `<span class="om">${esc(plain(x.t))}</span>`
-  : x.t.split(/(\[.+?\])/).filter(Boolean).map((s) => (s[0] === '[' ? `<span class="${markCls(x.s)}">${esc(plain(s))}</span>` : `<span class="${markCls(x.rest)}">${esc(s)}</span>`)).join('')}</span>`).join(' ');
-
-// ── ホーム（🔤 音の練習のタブ） ──
-// 「▶ 音の練習」で始める物：言えなくて日が来た音 → まだの A〜Z → まだの音 → いちばん前にやった音
-function sndNextUp(p) {
-  const rc = sndRec(p), t = today(), ids = Object.keys(LESSON);
-  const due = ids.find((id) => rc.ls[id] && rc.ls[id].due && rc.ls[id].due <= t); if (due) return { id: due, again: true };
-  const i = LETTER_SETS.findIndex((x, k) => !rc.az[k]); if (i >= 0) return { az: i };
-  const nw = ids.find((id) => !rc.ls[id] || (!rc.ls[id].ok && !rc.ls[id].due));
-  return { id: nw || ids.slice().sort((a, b) => ((rc.ls[a].d || '') < (rc.ls[b].d || '') ? -1 : 1))[0] };
-}
-function soundView() {
-  const p = me(), rc = sndRec(p), up = sndNextUp(p), l = up.id && LESSON[up.id];
-  if (V.open == null) V.open = l ? LESSONS.findIndex((g) => g.items.includes(l)) : 0;
-  const sub = l ? `${up.again ? '🔁 もう一度' : '今日の音'}：${l.t}「${l.k.replace(/[「」]/g, '')}」` : `今日の音：🎵 ${LETTER_SETS[up.az][0]} のリズム練習・約${rMin(LETTER_SETS[up.az][1].split(''))}`;
-  const mark = (id) => { const x = rc.ls[id]; return x && x.due ? '🔁 ' : x && x.ok ? '✅ ' : ''; };
-  return bar('🔤 音の練習', whoName(p), backBtn('who', '交代'), 'sd') + `<div class="body">
-    ${hasAzure() ? '' : '<div class="hint">おとなの方へ：「⚙ おとなの設定」で Azure のキーを入れると、お手本の声と発音の判定が使えます。</div>'}
-    <button class="btn main" data-s="up">▶ 音の練習<small>${esc(sub)}</small></button>
-    <div class="lbl">🎵 A〜Zをリズムで練習</div>
-    <div class="snds">${LETTER_SETS.map(([t], i) => `<button class="${up.az === i ? 'now' : ''}" data-s="az:${i}">${t}<small>${rc.az[i] ? '✅' : '―'}</small></button>`).join('')}</div>
-    <div class="lbl">🔤 2文字の音など（どこからでもできるよ）</div>
-    ${LESSONS.map((g, i) => `<div class="chapbox"><button class="chap" data-s="open:${i}" aria-expanded="${V.open === i}"><span class="car">${V.open === i ? '▾' : '▸'}</span><span class="n">${i + 1}　${g.title}</span><small>${g.items.filter((x) => (rc.ls[x.id] || {}).ok).length}/${g.items.length}</small></button>
-      ${V.open === i ? `<div class="chapin"><div class="snds">${g.items.map((x) => `<button class="${up.id === x.id ? 'now' : ''}" data-s="lesson:${x.id}">${x.t}<small>${mark(x.id)}${esc(i === 2 ? x.pairs[0].map((q) => q[0]).join(' / ') : i === 1 ? plain(x.ex[0][0]) : x.short || x.k.replace(/（.*/, ''))}</small></button>`).join('')}</div></div>` : ''}</div>`).join('')}
-  </div>` + tabbar('sound');
-}
-
-// ── 🔤 2文字の音など：1つの音を7画面で ──
-const lsCard = (l, x) => ({ w: x.w, en: plain(x.w), pic: x.pic, ja: x.ja, tip: x.tip, name: l.m[0][1], snd: l.snd, ph: l.ph, m: l.m });
-const azCard = (L) => { const z = LETTERS[L]; return { w: z.w, en: plain(z.w), pic: z.pic, ja: z.ja, tip: z.tip, name: L.toLowerCase(), snd: z.snd, ph: z.ph }; };
-function startLesson(id) {
-  const l = LESSON[id];
-  go({ name: 'lesson', id, i: 0, on: {}, join: false, hq: l.pairs.map((o, i) => ({ o, a: Math.random() < 0.5 ? 0 : 1, v: i, wrong: false, done: false })), sub: null, card: null, stats: { stars: 0, did: 0 } });
-}
-function lessonStep(i) {
-  const l = LESSON[V.id]; A.stopPlay(); V.i = i;
-  V.sub = i >= 5 ? freshState({ stage: 'model' }) : null; V.card = i === 5 ? lsCard(l, l.w) : i === 6 ? lsCard(l, l.s) : null;
-  render();
-  if (i >= 1 && i <= 3) hearSay();   // 聞き分けは、来たとき1回だけ鳴らす（「言葉の練習」の聞いて選ぶと同じ）
-}
-const hearSay = (sp) => { const q = V.hq[V.i - 1]; if (hasAzure()) say(q.o[q.a][0], { voice: HEAR_V[q.v][0], sp: sp || 0 }); };
-// 練習した分を記録する。leave：言えないまま先へ進んだ（この音は、明日もう一度出す）
-function settleSnd(leave) {
-  const st = V.sub, p = me(); if (!st || st.saved || (!leave && !st.tries)) return;
-  st.saved = true;
-  if (st.tries) { V.stats.did++; markDay(p); }
-  if (V.name === 'lesson' && V.i === 5) { const x = sndRec(p).ls[V.id] = sndRec(p).ls[V.id] || {}; x.d = today(); if (st.passed) { x.ok = true; x.due = ''; } else x.due = addDays(today(), 1); }
-  save();
-}
-const lips = (k) => `<svg viewBox="0 0 120 62" aria-hidden="true">${MOUTHS[k] || ''}</svg>`;
-const mouths = (m, short) => `<div class="mouths">${m.map(([k, t, r, a, b], i) => `<div class="${i ? '' : 'on'}">${lips(k)}<b class="${i ? '' : 'hl'}">${esc(t)}</b>：${esc(r)}${short ? '' : `<br>唇：${esc(a)}<br>舌：${esc(b)}`}</div>`).join('')}</div>`;
-const phoneAt = (c) => `data-s="phone:${c.snd}"`;
-// 「言ってみる」の画面（音の回の⑤⑥と、リズム練習のあとの単語）。kind：上の帯、nxt：下の段のいちばん下のボタン
-function soundCard(st, c, p, kind, nxt) {
-  const r = st.res, j = st.judge;
-  if (st.stage !== 'result') return page(`${kind}<div class="pic">${c.pic}</div><div class="ja">${esc(c.ja)}</div><div class="en">${hlw(c.w)}</div>
-    <div class="row sp3"><button class="btn sub" data-act="play">🔊 聞く</button><button class="btn sub" data-act="slow">🐢 ゆっくり</button><button class="btn sub" ${phoneAt(c)}>${esc(c.name)} だけ</button></div>
-    <div class="tip">💡 ${esc(c.tip)}</div>`, askBub(st) + micBtn('言えそうなら、🎤を押して言ってね') + nxt);
-  if (!r) return page('<div class="spacer"></div><div class="note big">採点しているよ…</div><div class="spacer"></div>', nxt);
-  return page(`<div class="words">${soundMarks(j.ws)}</div>
-    <div class="row"><button class="btn sub" data-act="play">🔊 お手本</button><button class="btn sub" data-act="mine">▶ 自分の声</button></div>
-    ${starRow(j.s5)}
-    <div class="praise ${j.pass ? '' : 'oshii'}">${j.pass ? esc(st.praise || '') : st.tries >= 2 ? 'もう少し！' : 'おしい！'}</div>
-    ${p.kid ? '' : `<div class="score"><span class="${j.snd >= j.L.pron ? 'pass' : 'fail'}">${esc(c.name)} の音 <b>${j.snd}</b></span><span>全体 <b>${r.acc}</b></span><span>合格 <b>${j.L.pron}</b></span></div>`}
-    <div class="bub"><span class="f">🦉</span><span>${esc(st.comment || '…')}</span></div>
-    ${st.more && st.more.length ? `<details class="more"><summary>くわしく（あと${st.more.length}つ）</summary><ul>${st.more.map((m) => `<li>${esc(m)}</li>`).join('')}</ul></details>` : ''}
-    ${j.pass ? '' : `<button class="btn sub" ${phoneAt(c)}>🔊 ${esc(c.name)} の音だけ</button>${c.m ? mouths(c.m, true) : `<div class="tip">💡 ${esc(c.tip)}</div>`}`}`,
-    askBub(st) + (j.pass ? micAgain : micBtn('🎤を押すと、もう一度聞くよ')) + nxt);
-}
-const sNext = (note) => `<button class="btn sub" data-s="next">次へ ▶${note ? `<small>（${note}）</small>` : ''}</button>`;
-const sNextP = (st, note) => (st.passed ? `<button class="btn green" data-s="next">⭕ ${st.judge && !st.judge.pass ? 'さっき合格したので' : '合格！'} 次へ ▶</button>` : sNext(note));
-function lessonView() {
-  const p = me(), l = LESSON[V.id], i = V.i, st = V.sub, n0 = l.m[0][1];
-  const head = bar(`🔤 音の練習：${esc(l.t)}`, `<small>${i + 1} / 7</small>`, '<button data-s="quit">✕</button>', 'sd') + progress(i, 7);
-  if (i === 0) return head + page(`<div class="kind snd">🔤 今日の音：${esc(l.intro)}</div>
-    <div class="bigs">${esc(l.t)}<small>${/「/.test(l.k) ? esc(l.k) : `「${esc(l.k)}」`}</small></div>
-    <button class="btn sub" ${phoneAt(l)}>🔊 ${esc(n0)} の音を聞く</button>
-    ${mouths(l.m)}
-    <div class="tip">💡 ${esc(l.tip)}</div>
-    <div class="lbl">${esc(n0)} が入った言葉（押すと声が鳴るよ）</div>
-    <div class="exs">${l.ex.map(([w, pic, ja]) => `<button ${sayAt(w)}><span>${pic}</span>${hlw(w)}<small>${esc(ja)}</small></button>`).join('')}</div>`, sNext());
-  if (i <= 3) {
-    const q = V.hq[i - 1];
-    return head + page(`<div class="kind lis">👂 聞き分け：どちらの言葉かな？</div>
-      <button class="btn main play" data-s="hear:0" aria-label="声を聞く">🔊</button>
-      <div class="note">${HEAR_V[q.v][1]}の声・<button class="link inline" data-s="hear:1">🐢 ゆっくり</button></div>
-      <div class="ja">🔊で聞いて、<br>聞こえたほうを選んでね</div>
-      <div class="two">${q.o.map(([w, pic, ja], k) => `<button class="choice ${q.done && k === q.a ? 'right' : q.wrong && k !== q.a ? 'wrong' : ''}" data-s="pick:${k}" ${q.done ? 'disabled' : ''}><span>${pic}</span>${esc(w)}<small>${esc(ja)}</small></button>`).join('')}</div>`,
-      q.done ? `<div class="praise">${q.wrong ? '正解はこれ！' : 'せいかい！ ⭐'}</div><div class="row">${q.o.map(([w]) => `<button class="btn sub" data-say="${esc(w)}" data-voice="${HEAR_V[q.v][0]}">🔊 ${esc(w)}</button>`).join('')}</div><button class="btn green" data-s="next">次へ ▶</button>`
-        : `${q.wrong ? '<div class="note">ざんねん。もう一度聞いてみよう。</div>' : ''}${sNext('答えずに進んでもいいよ')}`);
-  }
-  if (i === 4) return head + page(`<div class="kind snd">🧩 つなげて読む：何という言葉かな？</div>
-    <div class="ja">音を1つずつ押してから、<br>つなげてみよう</div>
-    <div class="tiles ${V.join ? 'join' : ''} ${l.w.parts.length > 3 ? 'n4' : ''}">${l.w.parts.map(([a, , k], x) => `<button class="${V.on[x] ? 'on' : ''}" data-s="tile:${x}">${esc(a)}<small>${V.on[x] ? esc(k) : '？'}</small></button>`).join('')}</div>
-    <button class="btn main" data-s="join">${V.join ? '🔊 もう一度聞く' : '🧩 つなげる'}</button>
-    ${V.join ? `<div class="pic">${l.w.pic}</div><div class="en">${hlw(l.w.w)}</div><div class="ja">${esc(l.w.ja)}</div><div class="tip">💡 ${esc(l.w.tip)}</div>` : ''}`, sNext());
-  if (i === 5) return head + soundCard(st, V.card, p, `<div class="kind snd">🎤 言ってみる：${esc(n0)} の音に気をつけて</div>`, sNextP(st, '言えていない音は、明日もう一度出るよ'));
-  return head + soundCard(st, V.card, p, '<div class="kind snd">💬 文の中で言ってみよう</div>', sNextP(st));
-}
-function sndEndView() {
-  const l = LESSON[V.id], n0 = l.m[0][1];
-  return bar('🔤 音の練習 おわり', '', '', 'sd') + `<div class="body"><div class="pic">🎉</div><div class="praise">${V.ok ? `「${esc(n0)}」の音を覚えたね！` : '最後までできたね！'}</div>
-    <div class="stat"><div>今回の星<b>⭐ ${starNum(V.stats.stars)}</b></div><div>${V.ok ? '覚えた音' : '明日もう一度'}<b>🔤 ${esc(n0)}</b></div></div>
-    <div class="lbl">もう読める言葉（押すと声が鳴るよ）</div>
-    ${l.end.map(([w, pic, ja]) => `<div class="phrase"><button class="x" ${sayAt(w)}><b>${hlw(w)}</b><span>${pic} ${esc(ja)}</span></button><button class="s" ${sayAt(w)} aria-label="${esc(plain(w))} を聞く">🔊</button></div>`).join('')}
-    <div class="tip">💡 知らない英語でも、${esc(l.found)}${/」$/.test(l.found) ? 'と' : ''}読んでみよう。</div>
-    <div class="spacer"></div><button class="btn main" data-act="sound">音の練習へもどる</button></div>`;
-}
-
-// ── 🎵 A〜Zのリズム練習 ──
-// リズムの速さ（1分の拍の数）。90〜130 を5ずつ変えられ、機器に覚えておく（12/23 ユーザー。版44で40〜120、版46で90〜130に）
-const TEMPO = { min: 90, max: 130, step: 5, def: 90 };
-const tempo = () => clampInt(S.settings.tempo, TEMPO.min, TEMPO.max, TEMPO.def);
-const tempoBox = () => `<div class="tempo"><button data-s="tempo:-1" aria-label="テンポを遅くする" ${tempo() <= TEMPO.min ? 'disabled' : ''}>🐢 −</button><span>テンポ<b>${tempo()}</b></span><button data-s="tempo:1" aria-label="テンポを速くする" ${tempo() >= TEMPO.max ? 'disabled' : ''}>＋ 🐇</button></div>`;
-const SLOT = { name: [[0, 'name'], [2, 'snd'], [3, 'snd']], word: [[0, 'snd'], [1, 'snd'], [2, 'word']], snd: [[0, 'snd'], [1, 'snd'], [2, 'snd'], [3, 'snd']] };   // 4拍の、どこで何を鳴らすか
-const SLOT_N = { name: '文字と音', word: '音と単語', snd: '音だけ続けて' };
-let R = null, SR = { ls: [], got: {} };   // R：鳴らしている間の様子、SR：いま練習しているまとまり（got：単語でもらった星）
-const letterBufs = new Map();   // 文字ごとの声 {name, snd, word}
-// 1つの音＝「文字と音・音と単語×2・音だけ・音と単語」を、聞く番（l）と言う番（s）で。最後におさらい（re）
-function makeBars(ls) {
-  const b = [{ k: 'count' }];
-  for (const L of ls) for (const k of ['name', 'word', 'word', 'snd', 'word']) b.push({ L, k, t: 'l' }, { L, k, t: 's' });
-  if (ls.length > 1) for (const L of ls) b.push({ L, k: 'word', t: 'l', re: 1 }, { L, k: 'word', t: 's', re: 1 });
-  return b;
-}
-const rMin = (ls) => { const s = makeBars(ls).length * 240 / tempo(); return `${Math.floor(s / 60)}分${s % 60 >= 30 ? '半' : ''}`; };
-const lbKey = (L) => usVoice() + L;
-async function loadLetter(L) {
-  if (letterBufs.has(lbKey(L))) return;
-  const z = LETTERS[L], k = lbKey(L);
-  const snd = await phoneBuf(z.snd), word = await cutBuf(plain(z.w), 1.2), name = await cutBuf('abc:' + L, 0.8);
-  letterBufs.set(k, { name, snd, word });
-}
-// 声は、鳴らしながら先の文字の分を作っていく（一度にたくさん頼むと、Azure の1分に20回の量を越える）
-async function rLoad(r) {
-  if (r.loading) return; r.loading = true;
-  try {
-    while (R === r) {
-      const at = Math.max(0, r.ls.indexOf((r.bars[r.i] || {}).L)), L = r.ls.slice(at).concat(r.ls).find((x) => !letterBufs.has(lbKey(x)));
-      if (!L) break;
-      await loadLetter(L);
-    }
-  } catch (e) { if (R === r) { rPause(); toast(e.message || String(e), 6000); } } finally { r.loading = false; }
-}
-let noiseBuf = null;
-function rHiss(o, t, type, f, q, len, vol) {
-  const a = A.ctx; if (!noiseBuf) { noiseBuf = a.createBuffer(1, a.sampleRate, a.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
-  const s = a.createBufferSource(), fl = a.createBiquadFilter(), g = a.createGain(); s.buffer = noiseBuf; fl.type = type; fl.frequency.value = f; fl.Q.value = q;
-  g.gain.setValueAtTime(vol, t); g.gain.setValueAtTime(vol, t + len * 0.6); g.gain.linearRampToValueAtTime(0.0001, t + len);
-  s.connect(fl); fl.connect(g); g.connect(o); s.start(t, Math.random() * 0.4, len + 0.02);
-}
-// 拍の音：小さな「コツ」（1拍目だけ少し高い）。鳴らすのは、始めの合図と言う番だけ。
-// 版42は太鼓・低い音・シャカシャカをお手本と同じ拍で鳴らしたので、短い音（b・k など）が隠れた（12/23 ユーザー「電子音が強く、発音がわかりにくい」・版43）
-const rTick1 = (o, t, beat) => rHiss(o, t, 'bandpass', beat ? 1100 : 1700, 5, 0.03, 0.5);
-function rStart(ls, from = 0) {
-  if (!hasAzure()) { toast('お手本の声には Azure のキーが要ります（おとなの設定）'); return; }
-  go({ name: 'rhythm', ls });
-  R = { ls, bars: makeBars(ls), i: from, beat: 0, shown: from, said: new Set(), paused: true, q: [], id: 0, out: null, next: 0 };
-  rBar(from); rPlay();
-}
-async function rPlay() {
-  const r = R; if (!r || !r.paused) return;
-  r.paused = false; rDock(); rLoad(r);
-  if (!(await A.wake(1500)) && R === r) { r.paused = true; rDock(); toast('音が止まっています。もう一度「つづける」を押してね'); return; }
-  if (R !== r || r.paused || r.out) return;
-  Object.assign(r, { beat: 0, q: [], out: A.ctx.createGain() }); r.out.gain.value = 1; r.out.connect(A.ctx.destination);
-  r.next = A.ctx.currentTime + 0.25; clearInterval(r.id); r.id = setInterval(rTick, 25);
-}
-function rHush() { if (!R) return; clearInterval(R.id); if (R.out) { R.out.disconnect(); R.out = null; } R.q = []; }
-function rStop() { if (R) { rHush(); R = null; } }
-function rPause() {
-  if (!R || R.paused) return;
-  rHush(); R.paused = true; R.i = R.shown;
-  if (R.bars[R.i].t === 's') R.i--;   // つづきは、聞く番から
-  rBar(R.i); rDock();
-}
-function rJumpTo(i) { if (i < 0) return; rHush(); R.paused = true; R.i = i; rBar(i); rPlay(); }
-// 1つの音だけの練習のとき、アルファベットの前（-1）・次（1）の文字へ移る。まとまりをまたぐときは、まとまりも移す（N の次は O）。A の前と Z の次は無い（版48）
-function rOther(d) {
-  const all = LETTER_SETS.map((x) => x[1]).join(''), L = all[all.indexOf(R.ls[0]) + d]; if (!L) return false;
-  if (R.said.size) { markDay(me()); save(); }
-  const i = LETTER_SETS.findIndex((x) => x[1].includes(L)); if (i !== SR.i) SR = { i, ls: LETTER_SETS[i][1].split(''), got: {} };
-  rStart([L], 1); return true;   // 「3・2・1」の合図は、はじめだけ
-}
-// 前の音（文字）の始めへ。最初の文字のときは、その始めから
-function rPrevSnd() {
-  if (R.ls.length === 1 && rOther(-1)) return;
-  const same = (x, y) => x.L === y.L && !!x.re === !!y.re, b = R.bars[R.shown], at = R.bars.findIndex((x) => x.L && (!b.L || same(x, b))), pv = R.bars[at - 1];
-  rJumpTo(pv && pv.L ? R.bars.findIndex((x) => same(x, pv)) : at);
-}
-function rNextSnd() {
-  if (R.ls.length === 1 && rOther(1)) return;
-  const b = R.bars[R.shown], j = R.bars.findIndex((x, i) => i > R.shown && x.L && (x.L !== b.L || !!x.re !== !!b.re));
-  if (j < 0) rDone(); else rJumpTo(j);
-}
-// 終わり。声に出した番が全体の6割を越えていたら、そのまとまりは「できた」にする（1つでも言う番があれば、練習した日に数える）
-function rDone() {
-  const r = R, p = me(); if (!r) return;
-  if (r.said.size) { markDay(p); if (SR.i != null && r.ls.length === SR.ls.length && r.said.size >= r.bars.filter((b) => b.t === 's').length * 0.6) sndRec(p).az[SR.i] = today(); save(); }
-  go({ name: 'rend' });
-}
-// 音の時計で、0.7秒先までの音を予約する（画面の動きがおくれても、リズムはずれない）
-function rTick() {
-  if (!R || R.paused || !R.out) return;
-  const now = A.ctx.currentTime, d = 60 / tempo();
-  while (R.i < R.bars.length && R.next < now + 0.7) {
-    const b = R.bars[R.i], i = R.i, n = R.beat, t = R.next, z = b.t === 'l' ? letterBufs.get(lbKey(b.L)) : null;
-    if (b.t === 'l' && n === 0 && !z) { R.next = Math.max(R.next, now + 0.3); if (!R.q.length) rNote('🔊 声を用意しているよ…'); break; }   // まだ声ができていなければ、できるまで待つ
-    if (b.t !== 'l') rTick1(R.out, t, n);   // 聞く番は、お手本の声だけにする
-    R.q.push([t, () => rBeat(i, n)]);
-    const s = z && SLOT[b.k].find((x) => x[0] === n);
-    if (s && z[s[1]]) { const src = A.ctx.createBufferSource(), g = A.ctx.createGain(), len = d * (s[1] === 'snd' ? 1 : 2); src.buffer = z[s[1]]; src.connect(g); g.connect(R.out); src.start(t);
-      if (src.buffer.duration > len) { g.gain.setValueAtTime(1, t + len - 0.06); g.gain.linearRampToValueAtTime(0, t + len); src.stop(t + len); } }   // 速いテンポで、次の拍の音に重ならないように
-    R.next += d; if (++R.beat > 3) { R.beat = 0; R.i++; }
-    if (R.i === R.bars.length) R.q.push([R.next, rDone]);
-  }
-  const due = R.q.filter((x) => x[0] <= now); R.q = R.q.filter((x) => x[0] > now);
-  for (const x of due) { x[1](); if (!R) return; }
-}
-function rNote(t) { const e = $('#rnote'); if (e && e.textContent !== t) e.textContent = t; }
-function rBar(i) {
-  const b = R.bars[i], e = $('#rb'); if (!e) return; R.shown = i;
-  document.querySelectorAll('.lts button').forEach((x) => x.classList.toggle('on', b.re ? x.dataset.lt === '*' : x.dataset.lt === b.L));
-  $('.prog i').style.width = Math.round(100 * i / R.bars.length) + '%';
-  if (b.k === 'count') { e.innerHTML = '<div class="spacer"></div><div class="ja">🎧 のときは聞いて、<br>🗣 のときは声に出してね</div><div class="cnt" id="cnt">・</div><div class="note" id="rnote"></div><div class="spacer"></div>'; return; }
-  const z = LETTERS[b.L], lo = b.L.toLowerCase(), sayT = b.t === 's';
-  e.innerHTML = `<div class="turn ${sayT ? 'say' : ''}">${sayT ? '🗣 言ってみよう' : '🎧 よく聞いてね'}<small>${b.re ? '🔁 おさらい' : SLOT_N[b.k]}</small></div>
-    <div class="ltr"><b>${b.L}</b> <b>${lo}</b><small>${/「/.test(z.k) ? esc(z.k) : `「${esc(z.k)}」`}</small></div>
-    <div class="slots ${sayT ? 'say' : ''}">${SLOT[b.k].map(([n, k]) => `<span data-n="${n}" class="${k}">${k === 'word' ? `${z.pic} ${esc(plain(z.w))}` : k === 'name' ? b.L : lo}</span>`).join('')}</div>
-    <div class="wd2"><span>${z.pic}</span><div><b>${hlw(z.w)}</b>${esc(z.ja)}</div></div>
-    <div class="note" id="rnote"></div><div class="tip">💡 ${esc(z.tip)}</div>`;
-}
-function rBeat(i, n) {
-  if (R.shown !== i) rBar(i);
-  const b = R.bars[i]; rNote('');
-  if (b.k === 'count') { const c = $('#cnt'); if (c) c.textContent = ['・', '3', '2', '1'][n]; return; }
-  if (b.t === 's' && n === 3) R.said.add(i);
-  document.querySelectorAll('.slots span').forEach((s) => s.classList.toggle('on', +s.dataset.n === n || (s.classList.contains('word') && n === 3) || (s.classList.contains('name') && n === 1)));
-}
-function rDock() {
-  const d = $('.dock'); if (!d) return;
-  d.innerHTML = tempoBox() + (R.paused
-    ? '<div class="note">止めているよ。コツをゆっくり読んでいいよ。</div><button class="btn main sdm" data-s="rplay">▶ つづける</button><button class="btn sub" data-s="rdone">ここで終わる</button>'
-    : '<div class="row sp3"><button class="btn sub" data-s="rprev">◀ 前の音へ</button><button class="btn sub" data-s="rpause">⏸ 止める</button><button class="btn sub" data-s="rnext">次の音へ ▶</button></div>');
-  bindS(d); document.documentElement.style.setProperty('--dock', d.offsetHeight + 'px');
-}
-function rsetView() {
-  const [t] = LETTER_SETS[SR.i];
-  return bar(`🎵 ${t} のリズム練習`, '', backBtn('sound', '← もどる'), 'sd') + page(`<div class="ja">リズムに合わせて、<br>聞いて・まねしよう</div>
-    <div class="how"><div><b>🎧</b>よく聞く</div><span>→</span><div class="say"><b>🗣</b>声に出す</div><span>→</span><div><b>🔁</b>くり返す</div></div>
-    <div class="lbl">速さ（練習の途中でも変えられるよ）</div>
-    ${tempoBox()}
-    <div class="lbl">1つの音だけ練習する（押すと始まるよ）</div>
-    <div class="snds">${SR.ls.map((L) => `<button data-s="one:${L}">${L}${L.toLowerCase()}<small>${LETTERS[L].pic} ${esc(plain(LETTERS[L].w))}</small></button>`).join('')}</div>
-    <div class="note">マイクは使わないよ。途中で止めてもだいじょうぶ。</div>`,
-    `<button class="btn main sdm" data-s="rgo">▶ はじめる<small>${t} 全部・約${rMin(SR.ls)}</small></button>`);
-}
-const rhythmView = () => bar(`🎵 ${V.ls.length > 1 ? LETTER_SETS[SR.i][0] : V.ls[0] + ' だけ'}`, '<small>リズム練習</small>', '<button data-s="rset">✕</button>', 'sd') + progress(0, 1)
-  + `<div class="lts">${V.ls.map((L) => `<button data-lt="${L}" data-s="lt:${L}">${L}</button>`).join('')}${V.ls.length > 1 ? '<button data-lt="*" data-s="lt:*" aria-label="おさらい">🔁</button>' : ''}</div>` + page('<div id="rb"></div>', ' ');
-function rendView() {
-  return bar('🎵 リズム練習 おわり', '', '', 'sd') + `<div class="body"><div class="pic">🎉</div><div class="praise">たくさん声が出せたね！</div>
-    <div class="lbl">単語を言って、発音をみてもらう（やりたい人だけ）</div>
-    ${SR.ls.map((L) => { const z = LETTERS[L]; return `<div class="phrase sm"><button class="x" ${sayAt(z.w)}><b>${hlw(z.w)}</b></button><span class="gst">${SR.got[L] ? '⭐ ' + starNum(SR.got[L]) : ''}</span><button class="s" ${sayAt(z.w)} aria-label="${esc(plain(z.w))} を聞く">🔊</button><button class="s m" data-s="word:${L}" aria-label="${esc(plain(z.w))} を言う">🎤</button></div>`; }).join('')}
-    <div class="spacer"></div><button class="btn main" data-act="sound">音の練習へもどる</button></div>`;
-}
-const sndWordView = () => bar('🎤 単語を言ってみる', '', '<button data-s="rend">← もどる</button>', 'sd')
-  + soundCard(V.sub, V.card, me(), '', `<button class="btn ${V.sub.passed ? 'green' : 'sub'}" data-s="rend">${V.sub.passed ? '⭕ 合格！ ' : ''}ほかの単語へ ▶</button>`);
-
-// ── 音の練習のボタン（data-s="名前:中身"） ──
-function bindS(root) { root.querySelectorAll('[data-s]').forEach((b) => b.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); const k = b.dataset.s.indexOf(':'); sAct(k < 0 ? b.dataset.s : b.dataset.s.slice(0, k), k < 0 ? '' : b.dataset.s.slice(k + 1)); })); }
-async function sAct(a, x) {
-  try {
-    const p = me(); stopListen();
-    switch (a) {
-      case 'up': { const u = sndNextUp(p); if (u.id) startLesson(u.id); else sAct('az', u.az); break; }
-      case 'az': SR = { i: +x, ls: LETTER_SETS[+x][1].split(''), got: {} }; go({ name: 'rset' }); break;
-      case 'open': V.open = V.open === +x ? -1 : +x; render(); break;
-      case 'lesson': startLesson(x); break;
-      case 'phone': await playPhone(x); break;
-      case 'hear': if (!hasAzure()) throw new Error('お手本の声には Azure のキーが要ります（おとなの設定）'); hearSay(+x); break;
-      case 'pick': {
-        const q = V.hq[V.i - 1]; if (q.done) break;
-        if (+x === q.a) { q.done = true; if (!q.wrong) { addStars(p, 1); V.stats.stars++; save(); } A.stopPlay(); render(); sfx('ok'); }
-        else { q.wrong = true; A.stopPlay(); render(); sfx('ng', () => hearSay()); }
-        break;
-      }
-      case 'tile': { const l = LESSON[V.id], q = l.w.parts[+x]; V.on[+x] = true; render(); if (q[1]) await playPhone(q[1]); else A.stopPlay(); break; }
-      case 'join': { const l = LESSON[V.id]; l.w.parts.forEach((q, i) => { V.on[i] = true; }); V.join = true; render(); say(plain(l.w.w), { sp: 1, voice: usVoice() }); break; }
-      case 'next': {
-        const q = V.hq[V.i - 1]; if (V.i >= 1 && V.i <= 3 && (q.done || q.wrong)) { V.stats.did++; markDay(p); save(); }
-        settleSnd(true);
-        if (V.i < 6) { lessonStep(V.i + 1); break; }
-        if (!V.stats.did) { go({ name: 'sound' }); break; }   // 何もせずに最後まで進んだら、「おわり」は出さない
-        go({ name: 'sndEnd', id: V.id, stats: V.stats, ok: !(sndRec(p).ls[V.id] || {}).due }); break;
-      }
-      case 'quit': { const q = V.hq[V.i - 1]; if (V.i >= 1 && V.i <= 3 && (q.done || q.wrong)) { markDay(p); save(); } settleSnd(false); go({ name: 'sound' }); break; }
-      case 'rset': go({ name: 'rset' }); break;
-      case 'tempo': S.settings.tempo = Math.max(TEMPO.min, Math.min(TEMPO.max, tempo() + TEMPO.step * x)); save(); if (V.name === 'rhythm') rDock(); else render(); break;   // 鳴っている途中でも、すぐ次の拍から変わる
-      case 'rgo': rStart(SR.ls); break;
-      case 'one': rStart([x]); break;
-      case 'rplay': rPlay(); break;
-      case 'rpause': rPause(); break;
-      case 'rprev': rPrevSnd(); break;
-      case 'rnext': rNextSnd(); break;
-      case 'rdone': rDone(); break;
-      case 'lt': rJumpTo(R.bars.findIndex((b) => (x === '*' ? b.re : b.L === x))); break;
-      case 'rend': settleSnd(false); go({ name: 'rend' }); break;
-      case 'word': go({ name: 'sndWord', L: x, card: azCard(x), sub: freshState({ stage: 'model', passed: !!SR.got[x] }), stats: { stars: 0, did: 0 } }); break;
-    }
-  } catch (e) { toast(e.message || String(e), 6000); }
 }
 
 // ───────── 操作 ─────────
@@ -2027,7 +1600,6 @@ function bind() {
   document.querySelectorAll('[data-kid]').forEach((b) => b.addEventListener('click', () => { keepPerson(); V.kid = b.dataset.kid === '1'; render(); }));
   document.querySelectorAll('[data-level]').forEach((b) => b.addEventListener('click', () => { keepPerson(); V.level = b.dataset.level; render(); }));
   document.querySelectorAll('[data-mic]').forEach(bindMic);
-  bindS(document);
   if (V.name === 'person' && V.draft) { for (const [k, v] of Object.entries(V.draft)) { const el = $('#' + k); if (el) el.value = v; } }
 }
 // 選んでいる間に、入れかけた文字が消えないように
@@ -2067,7 +1639,7 @@ async function act(a, el) {
       }
       case 'resetPerson': case 'delPerson': {
         if (el.dataset.sure !== '1') { el.dataset.sure = '1'; el.textContent = 'もう一度押すと消えます'; break; }
-        if (a === 'resetPerson') { Object.assign(S.people.find((q) => q.id === V.pid), { stars: 0, road: -1, cards: {}, talks: {}, days: {}, tour: { done: {}, v: {} }, snd: { az: {}, ls: {} } }); toast('記録を消しました'); }
+        if (a === 'resetPerson') { Object.assign(S.people.find((q) => q.id === V.pid), { stars: 0, road: -1, cards: {}, talks: {}, days: {}, tour: { done: {}, v: {} } }); toast('記録を消しました'); }
         else { S.people = S.people.filter((q) => q.id !== V.pid); if (S.settings.cur === V.pid) S.settings.cur = ''; toast('消しました'); }
         save(); go({ name: 'settings' }); break;
       }
@@ -2098,7 +1670,6 @@ async function act(a, el) {
       // ホーム
       case 'today': startRun(buildToday(p), '今日の練習'); break;
       case 'listenOnly': { const q = buildListen(p); if (q.length < 1) { toast('もう少し言葉を覚えてからできるよ'); break; } startRun(q, '聞くだけ'); break; }
-      case 'sound': go({ name: 'sound' }); break;
       case 'trip': go({ name: 'trip', scene: 'eat' }); break;
       case 'popMap': V.pop = 'map'; render(); { const n = $('.pop .st.now'); if (n) n.scrollIntoView({ block: 'center' }); } break;
       case 'popSpeed': V.pop = 'speed'; render(); break;
@@ -2117,7 +1688,7 @@ async function act(a, el) {
         const t = target();
         if (V.pop) { V.pop = null; render(); }
         if (!t.st.passed) t.st.revealed = true;   // 言えなかったあと、お手本を聞いてから言えたときも、答えを聞いたのと同じ（次の日にもう一度。12/22 ユーザー・版30）
-        say(t.c.en, { sp: { play: 0, slow: 1, fast: 2 }[a], voice: t.voice });   // 版20：聞くだけ。言うときは 🎤 を押す
+        say(t.c.en, { sp: { play: 0, slow: 1, fast: 2 }[a] });   // 版20：聞くだけ。言うときは 🎤 を押す
         break;
       }
       case 'mine': { const t = target(); if (t && t.st.mine) A.play(t.st.mine); break; }
@@ -2298,17 +1869,17 @@ async function scoreIt(rec) {
   try { r = await assess(rec.pcm, c.en); } catch (e) { toast(e.message, 6000); if (target() && target().st === st) { undo(); render(); } return; }
   if (!target() || target().st !== st) return;   // その間にほかの画面へ行った
   if (r.empty) { undo(); missed('empty'); return; }   // 声はしたが、英語として聞き取れなかった
-  const j = t.snd ? soundJudge(r, p, c) : judge(r, p);
+  const j = judge(r, p);
   st.res = r; st.judge = j; st.miss = 0;
   {
     st.tries++;
     if (j.pass) {
       st.praise = pick(PRAISE[j.stars]);
       // 版28（12/21 ユーザー）：合計には見えている星（★3½ なら 3½）を足す。前は 1〜3 を足したので、★4½ でも 2 しか増えなかった
-      if (!st.passed) { st.passed = true; st.stars = j.stars; addStars(p, j.s5); V.stats.stars += j.s5; save(); settleCard(curItem()); if (V.name === 'sndWord') SR.got[V.L] = j.s5; }
+      if (!st.passed) { st.passed = true; st.stars = j.stars; addStars(p, j.s5); V.stats.stars += j.s5; save(); settleCard(curItem()); }
     }
-    if (!t.snd && curItem().mode === 'through') { tourNext(curItem()); return; }   // 通しで話すときは、途中で採点を見せずに進む
-    const cm = t.snd ? soundComment(r, j, c, p.kid) : p.kid ? kidComment(r, j, c) : teacherComment(r, j, c);
+    if (curItem().mode === 'through') { tourNext(curItem()); return; }   // 通しで話すときは、途中で採点を見せずに進む
+    const cm = p.kid ? kidComment(r, j, c) : teacherComment(r, j, c);
     st.comment = cm.comment; st.more = cm.more || [];
     st.focus = cm.words.filter((w) => tokens(c.en).some((x) => norm(x) === norm(w)));
   }
