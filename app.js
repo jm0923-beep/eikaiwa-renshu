@@ -7,7 +7,7 @@
 
 const DEMO = /[?&]demo\b/.test(location.search);   // 確認用：キーなしで流れだけ動かす（点数はでたらめ）
 const STORE = DEMO ? 'eikaiwa.demo' : 'eikaiwa.v2';   // 試しモードのでたらめな点が、本物の記録に混ざらないように分ける（版29）
-const VERSION = '43（12/23）';   // 直したら index.html の ?v=（4つ）と sw.js の CACHE と一緒に上げる
+const VERSION = '44（12/23）';   // 直したら index.html の ?v=（4つ）と sw.js の CACHE と一緒に上げる
 
 // ───────── 小さな道具 ─────────
 const $ = (q) => document.querySelector(q);
@@ -1778,10 +1778,13 @@ function sndEndView() {
 }
 
 // ── 🎵 A〜Zのリズム練習 ──
-const BPM = { slow: 74, norm: 92 };
+// リズムの速さ（1分の拍の数）。40〜120 を5ずつ変えられ、機器に覚えておく（12/23 ユーザー「テンポは調整できるように」・版44。前は2つから選ぶだけだった）
+const TEMPO = { min: 40, max: 120, step: 5, def: 80 };
+const tempo = () => clampInt(S.settings.tempo, TEMPO.min, TEMPO.max, TEMPO.def);
+const tempoBox = () => `<div class="tempo"><button data-s="tempo:-1" aria-label="テンポを遅くする" ${tempo() <= TEMPO.min ? 'disabled' : ''}>🐢 −</button><span>テンポ<b>${tempo()}</b></span><button data-s="tempo:1" aria-label="テンポを速くする" ${tempo() >= TEMPO.max ? 'disabled' : ''}>＋ 🐇</button></div>`;
 const SLOT = { name: [[0, 'name'], [2, 'snd'], [3, 'snd']], word: [[0, 'snd'], [1, 'snd'], [2, 'word']], snd: [[0, 'snd'], [1, 'snd'], [2, 'snd'], [3, 'snd']] };   // 4拍の、どこで何を鳴らすか
 const SLOT_N = { name: '文字と音', word: '音と単語', snd: '音だけ続けて' };
-let rSpeed = 'norm', R = null, SR = { ls: [], got: {} };   // R：鳴らしている間の様子、SR：いま練習しているまとまり（got：単語でもらった星）
+let R = null, SR = { ls: [], got: {} };   // R：鳴らしている間の様子、SR：いま練習しているまとまり（got：単語でもらった星）
 const letterBufs = new Map();   // 文字ごとの声 {name, snd, word}
 // 1つの音＝「文字と音・音と単語×2・音だけ・音と単語」を、聞く番（l）と言う番（s）で。最後におさらい（re）
 function makeBars(ls) {
@@ -1790,7 +1793,7 @@ function makeBars(ls) {
   if (ls.length > 1) for (const L of ls) b.push({ L, k: 'word', t: 'l', re: 1 }, { L, k: 'word', t: 's', re: 1 });
   return b;
 }
-const rMin = (ls) => { const s = makeBars(ls).length * 240 / BPM[rSpeed]; return `${Math.floor(s / 60)}分${s % 60 >= 30 ? '半' : ''}`; };
+const rMin = (ls) => { const s = makeBars(ls).length * 240 / tempo(); return `${Math.floor(s / 60)}分${s % 60 >= 30 ? '半' : ''}`; };
 const lbKey = (L) => usVoice() + L;
 async function loadLetter(L) {
   if (letterBufs.has(lbKey(L))) return;
@@ -1855,7 +1858,7 @@ function rDone() {
 // 音の時計で、0.7秒先までの音を予約する（画面の動きがおくれても、リズムはずれない）
 function rTick() {
   if (!R || R.paused || !R.out) return;
-  const now = A.ctx.currentTime, d = 60 / BPM[rSpeed];
+  const now = A.ctx.currentTime, d = 60 / tempo();
   while (R.i < R.bars.length && R.next < now + 0.7) {
     const b = R.bars[R.i], i = R.i, n = R.beat, t = R.next, z = b.t === 'l' ? letterBufs.get(lbKey(b.L)) : null;
     if (b.t === 'l' && n === 0 && !z) { R.next = Math.max(R.next, now + 0.3); if (!R.q.length) rNote('🔊 声を用意しているよ…'); break; }   // まだ声ができていなければ、できるまで待つ
@@ -1891,17 +1894,17 @@ function rBeat(i, n) {
 }
 function rDock() {
   const d = $('.dock'); if (!d) return;
-  d.innerHTML = R.paused
+  d.innerHTML = tempoBox() + (R.paused
     ? '<div class="note">止めているよ。コツをゆっくり読んでいいよ。</div><button class="btn main sdm" data-s="rplay">▶ つづける</button><button class="btn sub" data-s="rdone">ここで終わる</button>'
-    : '<div class="row"><button class="btn sub" data-s="rpause">⏸ 止める</button><button class="btn sub" data-s="rnext">次の音へ ▶</button></div>';
+    : '<div class="row"><button class="btn sub" data-s="rpause">⏸ 止める</button><button class="btn sub" data-s="rnext">次の音へ ▶</button></div>');
   bindS(d); document.documentElement.style.setProperty('--dock', d.offsetHeight + 'px');
 }
 function rsetView() {
   const [t] = LETTER_SETS[SR.i];
   return bar(`🎵 ${t} のリズム練習`, '', backBtn('sound', '← もどる'), 'sd') + page(`<div class="ja">リズムに合わせて、<br>聞いて・まねしよう</div>
     <div class="how"><div><b>🎧</b>よく聞く</div><span>→</span><div class="say"><b>🗣</b>声に出す</div><span>→</span><div><b>🔁</b>くり返す</div></div>
-    <div class="lbl">速さ</div>
-    <div class="seg">${[['slow', '🐢 ゆっくり'], ['norm', '🎵 ふつう']].map(([k, n]) => `<button class="${rSpeed === k ? 'on' : ''}" data-s="speed:${k}">${n}</button>`).join('')}</div>
+    <div class="lbl">速さ（練習の途中でも変えられるよ）</div>
+    ${tempoBox()}
     <div class="lbl">1つの音だけ練習する（押すと始まるよ）</div>
     <div class="snds">${SR.ls.map((L) => `<button data-s="one:${L}">${L}${L.toLowerCase()}<small>${LETTERS[L].pic} ${esc(plain(LETTERS[L].w))}</small></button>`).join('')}</div>
     <div class="note">マイクは使わないよ。途中で止めてもだいじょうぶ。</div>`,
@@ -1947,7 +1950,7 @@ async function sAct(a, x) {
       }
       case 'quit': { const q = V.hq[V.i - 1]; if (V.i >= 1 && V.i <= 3 && (q.done || q.wrong)) { markDay(p); save(); } settleSnd(false); go({ name: 'sound' }); break; }
       case 'rset': go({ name: 'rset' }); break;
-      case 'speed': rSpeed = x; render(); break;
+      case 'tempo': S.settings.tempo = Math.max(TEMPO.min, Math.min(TEMPO.max, tempo() + TEMPO.step * x)); save(); if (V.name === 'rhythm') rDock(); else render(); break;   // 鳴っている途中でも、すぐ次の拍から変わる
       case 'rgo': rStart(SR.ls); break;
       case 'one': rStart([x]); break;
       case 'rplay': rPlay(); break;

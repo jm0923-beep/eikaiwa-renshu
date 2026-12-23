@@ -366,3 +366,8 @@ textarea { height: 80px; resize: vertical; }
 .tiles.n4.join { gap: 0; }
 .tiles.n4 button { min-width: 66px; font-size: 34px; padding: 10px 4px; }
 .tiles.n4 small { font-size: 12.5px; }
+.tempo { display: flex; align-items: center; gap: 8px; }
+.tempo button { flex: 1; background: #fce7f3; color: #9d174d; border: 0; border-radius: 14px; padding: 10px 4px; font-size: 17px; font-weight: bold; }
+.tempo button:disabled { opacity: .4; }
+.tempo span { flex: 1; text-align: center; font-size: 13px; color: #64748b; }
+.tempo b { font-size: 24px; color: #1f2937; margin-left: 6px; }

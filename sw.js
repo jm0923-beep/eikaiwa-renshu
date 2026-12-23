@@ -1,8 +1,8 @@
 // 電波がなくても開けるように、ソフトのファイルをしまっておく（旅行中モードのため）。
 // いつもはネットから新しい物を取り、つながらないときだけ、しまった物を使う（古い版が残らないように）。
 // 版を上げたら CACHE の数も上げる。
-const CACHE = 'eikaiwa-43';
-const FILES = ['./', './index.html', './style.css?v=43', './course.js?v=43', './sounds.js?v=43', './app.js?v=43', './icon.png'];
+const CACHE = 'eikaiwa-44';
+const FILES = ['./', './index.html', './style.css?v=44', './course.js?v=44', './sounds.js?v=44', './app.js?v=44', './icon.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));
