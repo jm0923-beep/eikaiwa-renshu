@@ -7,7 +7,7 @@
 
 const DEMO = /[?&]demo\b/.test(location.search);   // 確認用：キーなしで流れだけ動かす（点数はでたらめ）
 const STORE = DEMO ? 'eikaiwa.demo' : 'eikaiwa.v2';   // 試しモードのでたらめな点が、本物の記録に混ざらないように分ける（版29）
-const VERSION = '51（12/25）';   // 直したら index.html の ?v=（3つ）と sw.js の CACHE と一緒に上げる
+const VERSION = '52（12/25）';   // 直したら index.html の ?v=（3つ）と sw.js の CACHE と一緒に上げる
 
 // ───────── 小さな道具 ─────────
 const $ = (q) => document.querySelector(q);
@@ -877,7 +877,7 @@ function prosodyTips(r, c, kid, j) {
               : 'その音の中で、低い所から声を上げて終わります（聞き返すときや、「はい・いいえ」で答える質問の形）'}`
             : `強く・高く・少し長めに言い、${ac.a ? `そのあとの「${ac.a}」は声を下げて弱く言います` : `「${ac.s}」の中で、高い所から声を下げて終わります`}`) + '。' +
           (ac.v ? `「${ac.u}」は、はじめの子音は短くして、そのあとの「${ac.v}」の音を強く出します（強さは子音でなく母音にかかります）。` : '') +
-          (ac.lo && !/n't\b/.test(en) ? `前の「${ac.lo}」は低めに軽く言います。` : '') +   // can't・don't は弱くしない（版50）
+          (ac.lo && !/n't\b/.test(en) && !isChoice(en) ? `前の「${ac.lo}」は低めに軽く言います。` : '') +   // can't・don't は弱くしない（版50）。「A or B?」の A も、声を上げるので軽くしない（版52）
           (q && !up ? (isChoice(en) ? '「A or B?」と、どちらかを選んでもらう質問は、最初の物で声を上げて、最後の物で下げます。' : '疑問詞（What・Where など）で始まる質問は、最後を下げます。') : '');
       }
     } else if (kid) {
