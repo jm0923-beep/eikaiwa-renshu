@@ -7,7 +7,7 @@
 
 const DEMO = /[?&]demo\b/.test(location.search);   // 確認用：キーなしで流れだけ動かす（点数はでたらめ）
 const STORE = DEMO ? 'eikaiwa.demo' : 'eikaiwa.v2';   // 試しモードのでたらめな点が、本物の記録に混ざらないように分ける（版29）
-const VERSION = '50（12/23）';   // 直したら index.html の ?v=（3つ）と sw.js の CACHE と一緒に上げる
+const VERSION = '51（12/25）';   // 直したら index.html の ?v=（3つ）と sw.js の CACHE と一緒に上げる
 
 // ───────── 小さな道具 ─────────
 const $ = (q) => document.querySelector(q);
@@ -121,7 +121,8 @@ function stepDone(p, st) {
   if (isTalk(st)) return !!p.talks[st.id];
   return stepCards(p, st).every((c) => p.cards[c.id]);
 }
-const stepOpen = (p, i) => i === 0 || stepDone(p, COURSE[i - 1]);
+// 一度終わったステップは、前のステップに言葉が増えても閉じない（版51。あとから名前や年齢を入れると「自分のこと」が途中に戻り、終わっていた次のステップに 🔒 が付いた）
+const stepOpen = (p, i) => i === 0 || stepDone(p, COURSE[i - 1]) || stepDone(p, COURSE[i]);
 const currentStepIndex = (p) => { const i = COURSE.findIndex((st) => !stepDone(p, st)); return i < 0 ? COURSE.length : i; };
 // やりとりの行を、その人に合わせて読む（自分の番の行は、前のステップのカード）
 function talkLines(p, st) {
@@ -155,12 +156,12 @@ function buildToday(p) {
   const fresh = [], talks = [];
   for (let i = currentStepIndex(p); i < COURSE.length && room > 0; i++) {
     const st = COURSE[i];
-    if (isTalk(st)) { if (!p.talks[st.id]) talks.push(st.id); break; }   // やりとりまで来たら、今日はそこまで
+    if (isTalk(st)) { if (p.talks[st.id]) continue; talks.push(st.id); break; }   // まだのやりとりまで来たら、今日はそこまで（終わったやりとりは通りこす。版51）
     for (const c of stepCards(p, st)) if (!p.cards[c.id] && room > 0) { fresh.push(c.id); room--; }
   }
   for (const id of fresh) q.push({ type: 'new', cid: id });
   // 聞いて選ぶ：覚えた言葉（今日の新しい言葉も）から
-  const known = Object.keys(p.cards).concat(fresh);
+  const known = Object.keys(p.cards).filter((id) => cardFor(p, CARD[id])).concat(fresh);   // 子ども向け・おとな向けを変えた人の、出せない言葉は数えない（版51。4問より少なくなった）
   if (known.length >= 3) {
     const prefer = shuffle(fresh.concat(due.map((d) => d[0])));
     const pool = prefer.concat(shuffle(known.filter((id) => !prefer.includes(id))));
@@ -437,23 +438,30 @@ const VDB = {
       try {
         const r = indexedDB.open('eikaiwa-voice', 1);
         r.onupgradeneeded = () => r.result.createObjectStore('mp3');
-        r.onsuccess = () => { this.db = r.result; res(this.db); };
+        r.onsuccess = () => { this.db = r.result; this.db.onclose = () => { this.db = null; }; res(this.db); };
         r.onerror = () => res(null);
       } catch (e) { res(null); }
     });
   },
-  async get(k) {
-    const db = await this.open(); if (!db) return null;
-    return new Promise((res) => { try { const q = db.transaction('mp3').objectStore('mp3').get(k); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); } catch (e) { res(null); } });
+  // 入れ物を使う。iPhone はほかのアプリから戻ったあと、入れ物とのつながりが切れていることがある。そのときは1回だけ、つなぎ直してもう一度
+  // （版51。前は切れたままで、電波がないと、保存した声が鳴らなかった）
+  async use(mode, fn) {
+    for (let i = 0; i < 2; i++) {
+      const db = await this.open(); if (!db) return null;
+      const r = await new Promise((res) => {
+        try {
+          const tx = db.transaction('mp3', mode), q = fn(tx.objectStore('mp3'));
+          tx.oncomplete = () => res({ v: q.result }); tx.onerror = tx.onabort = () => res(null);
+        } catch (e) { res(null); }
+      });
+      if (r) return r.v;
+      if (this.db === db) { this.db = null; try { db.close(); } catch (e) { /* もう閉じている */ } }
+    }
+    return null;
   },
-  async put(k, v) {
-    const db = await this.open(); if (!db) return;
-    return new Promise((res) => { try { const tx = db.transaction('mp3', 'readwrite'); tx.objectStore('mp3').put(v, k); tx.oncomplete = res; tx.onerror = res; } catch (e) { res(); } });
-  },
-  async del(k) {
-    const db = await this.open(); if (!db) return;
-    return new Promise((res) => { try { const tx = db.transaction('mp3', 'readwrite'); tx.objectStore('mp3').delete(k); tx.oncomplete = res; tx.onerror = res; } catch (e) { res(); } });
-  },
+  async get(k) { return (await this.use('readonly', (o) => o.get(k))) || null; },
+  async put(k, v) { await this.use('readwrite', (o) => o.put(v, k)); },
+  async del(k) { await this.use('readwrite', (o) => o.delete(k)); },
 };
 
 // ───────── Azure：声と発音の評価 ─────────
@@ -650,19 +658,30 @@ function mergeAssess(segs, ref) {
     pros: pros != null ? Math.round(pros) : null, pron, empty: !segs.length,
   };
 }
-// お手本の単語の順に、聞こえた単語を当てはめる（見つからない単語は Omission）。画面の色づけ（alignWords）と同じ当てはめ方
+// お手本の単語の順に、聞こえた単語を当てはめる（見つからない単語は Omission）。はじめの「お手本の単語の数」だけは、お手本と同じ順に並ぶ
 function fillOmissions(en, words) {
   // Azure の Omission は使わず、ここで決め直す。間をあけて2つの区切りになると、あとの区切りで言えた単語にも、前の区切りの Omission が当たっていた（版29）
+  // 版51：いちばん多く合う並べ方を探す（matchWords）。前は前から順に3語先まで見るだけだったので、「I think I …」の最初の I を飛ばすと think も、
+  // 言い直して「How do we get, how do we get to …」と言うと後ろの単語も、言えたのに「言えていない」になった
   const ref = tokens(en), ws = words.filter((w) => w.err !== 'Insertion' && w.err !== 'Omission');
-  const out = [], used = new Set(); let k = 0;
-  for (const t of ref) {
-    let m = null;
-    for (let s = k; s < Math.min(ws.length, k + 3); s++) if (norm(ws[s].w) === norm(t)) { m = ws[s]; k = s + 1; break; }
-    if (!m && ws[k] && !ref.some((x) => norm(x) === norm(ws[k].w))) { m = ws[k]; k++; }
-    if (m) { used.add(m); out.push(m); } else out.push({ w: t.replace(/[^A-Za-z0-9']/g, ''), acc: 0, err: 'Omission', ph: [] });
-  }
+  const at = matchWords(ref.map(norm), ws.map((w) => norm(w.w))), used = new Set(at.filter((j) => j >= 0).map((j) => ws[j]));
+  const out = ref.map((t, i) => (at[i] >= 0 ? ws[at[i]] : { w: t.replace(/[^A-Za-z0-9']/g, ''), acc: 0, err: 'Omission', ph: [] }));
   for (const w of words) if (!used.has(w) && w.err !== 'Omission') out.push(Object.assign({}, w, { err: 'Insertion' }));
   return out;
+}
+// お手本の単語 a の1つずつに、聞こえた単語 b の何番目が当たるか（無ければ -1）
+function matchWords(a, b) {
+  const n = a.length, m = b.length, L = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = a[i] === b[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+  const at = new Array(n).fill(-1);
+  for (let i = 0, j = 0; i < n && j < m;) { if (a[i] === b[j]) at[i++] = j++; else if (L[i + 1][j] >= L[i][j + 1]) i++; else j++; }
+  // 合わなかった所には、その間に聞こえた、お手本に無い単語を順に当てる（Thank が sank に聞こえたときなど）
+  for (let i = 0, from = 0; i < n; i++) {
+    if (at[i] >= 0) { from = at[i] + 1; continue; }
+    const nx = at.slice(i).find((x) => x >= 0), to = nx == null ? m : nx;
+    for (let j = from; j < to; j++) if (!a.includes(b[j])) { at[i] = j; from = j + 1; break; }
+  }
+  return at;
 }
 const tokens = (t) => String(t).split(/\s+/).filter((w) => /[A-Za-z0-9]/.test(w));
 const norm = (w) => String(w).toLowerCase().replace(/[^a-z0-9']/g, '');
@@ -804,7 +823,10 @@ const FUNC = new Set(('a an the to of in on at for from with by and or but so i 
 const WH = new Set(['what', 'where', 'when', 'who', 'why', 'how', 'which', 'whose']);
 // 文の最後を上げるか：「?」で終わり、疑問詞で始まらない（Where's・What's も疑問詞として見る）
 // 文が2つあるとき（Hi! Where to?）は、最後の文の始めで見る（版31）
-const riseEnd = (en) => /\?\s*$/.test(en) && !WH.has(norm(tokens(en.trim().split(/[.!?]\s+/).pop())[0] || '').replace(/'.*$/, ''));
+// 「Cash or card?」のように、どちらかを選んでもらう質問も、最後は下げる（版51。前は「上げる」と説明していた。資料：Wikipedia「Intonation (linguistics)」の juice or soda の例）。
+// 「Any water or drinks?」は「はい・いいえ」で答える質問なので、上げる
+const isChoice = (en) => /(^|[.!?]\s+)\S+ or \S+\?\s*$/i.test(en);
+const riseEnd = (en) => /\?\s*$/.test(en) && !isChoice(en) && !WH.has(norm(tokens(en.trim().split(/[.!?]\s+/).pop())[0] || '').replace(/'.*$/, ''));
 // カードの acc（'ノウ、[サン]クス'）を分ける：s＝強く言う所、b・a＝その前・あと、pause＝区切る所の前、lo＝軽く言う前の所、
 // u＝強く言う所の最初の音（「サ」）、v＝その母音（「ア」。「ア」など母音だけの音なら空）
 const KV = [['アカサタナハマヤラワガザダバパァャヮ', 'ア'], ['イキシチニヒミリギジヂビピィ', 'イ'], ['ウクスツヌフムユルグズヅブプゥュヴ', 'ウ'],
@@ -856,7 +878,7 @@ function prosodyTips(r, c, kid, j) {
             : `強く・高く・少し長めに言い、${ac.a ? `そのあとの「${ac.a}」は声を下げて弱く言います` : `「${ac.s}」の中で、高い所から声を下げて終わります`}`) + '。' +
           (ac.v ? `「${ac.u}」は、はじめの子音は短くして、そのあとの「${ac.v}」の音を強く出します（強さは子音でなく母音にかかります）。` : '') +
           (ac.lo && !/n't\b/.test(en) ? `前の「${ac.lo}」は低めに軽く言います。` : '') +   // can't・don't は弱くしない（版50）
-          (q && !up ? '疑問詞（What・Where など）で始まる質問は、最後を下げます。' : '');
+          (q && !up ? (isChoice(en) ? '「A or B?」と、どちらかを選んでもらう質問は、最初の物で声を上げて、最後の物で下げます。' : '疑問詞（What・Where など）で始まる質問は、最後を下げます。') : '');
       }
     } else if (kid) {
       tone = ((mono ? '声が平らに聞こえたよ。' : '') + `「${key}」を強く、高く言って、最後は${up ? '上げて「？」の感じで' : '下げて'}言ってみよう。`);
@@ -1172,16 +1194,11 @@ function accLine(c) {
 }
 // お手本の英文の単語に、測った点で色をつける
 function alignWords(en, words) {
-  const ref = tokens(en), ws = words.filter((w) => w.err !== 'Insertion');
-  const out = []; let k = 0;
-  for (const t of ref) {
-    let m = null;
-    for (let s = k; s < Math.min(ws.length, k + 3); s++) if (norm(ws[s].w) === norm(t)) { m = ws[s]; k = s + 1; break; }
-    if (!m && ws[k] && !ref.some((x) => norm(x) === norm(ws[k].w))) { m = ws[k]; k++; }
+  return tokens(en).map((t, i) => {
+    const m = words[i];   // words は、お手本の単語の順に並んでいる（fillOmissions）
     const cls = !m || m.err === 'Omission' ? 'om' : m.acc >= 75 ? 'ok' : m.acc >= 55 ? 'mid' : 'ng';
-    out.push(`<span class="w ${cls}" data-say="${esc(t.replace(/[^A-Za-z0-9']/g, ''))}" data-slow="1">${esc(t)}</span>`);
-  }
-  return out.join(' ');
+    return `<span class="w ${cls}" data-say="${esc(t.replace(/[^A-Za-z0-9']/g, ''))}" data-slow="1">${esc(t)}</span>`;
+  }).join(' ');
 }
 function worstWords(r) {
   return r.words.filter((w) => w.err !== 'Insertion' && (w.err === 'Omission' || w.acc < 75))
@@ -1282,7 +1299,8 @@ function tourArrive() {
   if (it.mode === 'swap') {
     if (p.kid && !l.sw) {
       it.phase = 'auto'; it.chat.push({ w: 'them', en: l.en[0], ja: l.ja, voice: sc.voice }); render();
-      say(l.en[0], { voice: sc.voice }).then(() => { if (tourStill(it, pos, 'auto')) tourAnswer(it); });
+      const n = it.chat.length;   // 声の途中で「次へ」を押すと、もう返事へ進んでいる。二重に返事をしない（版51）
+      say(l.en[0], { voice: sc.voice }).then(() => { if (tourStill(it, pos, 'auto') && it.chat.length === n) tourAnswer(it); });
     } else { it.phase = 'swap'; it.sub.stage = 'model'; render(); }
     prefetch(tourMe(p, l).en);
     return;
@@ -1304,8 +1322,8 @@ function tourNext(it) {
   tourSettle(it);
   if (it.phase === 'swap') { it.chat.push({ w: 'me', en: l.en[0], ja: l.ja }); tourAnswer(it); return; }
   const c = tourMe(p, l);
-  if (it.mode === 'through') it.chat.push({ w: 'them', en: tourEn(it), ja: l.ja, voice: sc.voice });
-  it.chat.push({ w: 'me', en: c.en, ja: c.ja });
+  // 相手の言葉も会話に残す（版51。前は「話してみる」で次の行へ進むと相手の言葉が消え、自分の返事だけが並んだ）
+  it.chat.push({ w: 'them', en: tourEn(it), ja: l.ja, voice: sc.voice }, { w: 'me', en: c.en, ja: c.ja });
   tourStep(it);
 }
 // いまの行の結果をしまう。返事が言えなかった言葉は、次の日の「今日の練習」でもう一度出す（言わずに次へ進んだときは、記録を変えない）
@@ -1680,6 +1698,7 @@ async function act(a, el) {
       case 'import': {
         let d; try { d = JSON.parse($('#xfer').value); } catch (e) { toast('貼りつけた文字が読めません'); break; }
         if (!d || d.v !== 2 || !Array.isArray(d.people)) { toast('この版の「写す」で作った文字を貼ってください'); break; }
+        keepSettings();   // 入れかけのキーなどが、取り込んだときに消えないように（版51）
         S.people = d.people.filter((q) => q && q.id).map((q) => newPerson(q)); if (d.depart) S.settings.depart = d.depart; if (d.trip) Object.assign(S.settings.trip, d.trip);
         if (d.keys) Object.assign(S.settings, { azureKey: d.keys.azureKey || S.settings.azureKey, azureRegion: d.keys.azureRegion || S.settings.azureRegion });
         if (!S.people.some((q) => q.id === S.settings.cur)) S.settings.cur = '';
